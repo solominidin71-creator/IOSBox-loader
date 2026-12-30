@@ -409,3 +409,40 @@ a.workspace-list-item { text-decoration: none; }
   .workspace-content { order: -1; }
   #loader-settings { scroll-margin-top: 1rem; }
 }
+
+/* Desktop density: all primary actions and management links visible at 1120 x 760. */
+.workspace-header { padding: .65rem 1.25rem; }
+.header-left { gap: .85rem; min-width: 0; }
+.title { font-size: 1.5rem; line-height: 1.2; }
+.subtitle { font-size: .85rem; }
+.logo { width: 2.75rem; height: 2.75rem; }
+.workspace-body { gap: 1rem; padding: 1rem 1.25rem; align-items: flex-start; }
+.workspace-sidebar { flex: 0 0 clamp(16rem, 29%, 20rem); width: auto; gap: .8rem; }
+.workspace-content { gap: .85rem; }
+.workspace-section { gap: .4rem; }
+.workspace .panel { padding: 1rem; }
+.workspace .panel h2 { font-size: 1.25rem; line-height: 1.3; margin: 0 0 .45rem; }
+.workspace .credentials, .workspace .credentials-container { gap: .55rem; }
+.workspace .panel input:not([type=checkbox]), .workspace .panel button { min-width: 0; padding: .55rem .75rem; font-size: .95rem; }
+.workspace .credentials .save-credentials input { flex: none; width: auto; }
+.workspace .workspace-list-item { min-height: 2.45rem; padding: .5rem .85rem; font-size: .9rem; gap: .5rem; border-radius: 0; }
+.workspace .workspace-list-item span { flex-shrink: 0; font-size: .75rem; white-space: nowrap; }
+.workspace .build-grid button { min-height: 3rem; }
+.workspace .ipa-primary { min-height: 3.1rem; }
+.workspace .logged-value, .workspace .stored-email, .section-hint { overflow-wrap: anywhere; min-width: 0; }
+.section-header { gap: .5rem; }
+.settings-title { margin-top: 0; }
+.workspace .modal .settings-container { width: min(36rem, 75vw); }
+@media (max-width: 760px) {
+  .workspace-sidebar { flex: auto; width: 100%; }
+  .workspace-body { flex-direction: column; }
+  .workspace-content { order: 0; width: 100%; }
+  .workspace .modal .settings-container { width: min(36rem, 72vw); }
+}
+@media (prefers-color-scheme: light) {
+  .workspace .modal { background: white; color: #192943; --text-muted: #52637a; --glass-border: #d4dfef; }
+  .workspace .modal-close { color: #192943; }
+  .workspace .modal :is(button,input,select) { background: #edf3fe; color: #192943; border-color: #cbd8eb; }
+  .workspace .modal .danger { color: #a71c24; }
+  .workspace .log-inner { background: #eef2f8; }
+}

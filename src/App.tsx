@@ -22,7 +22,7 @@ import { AppIds } from "./pages/AppIds";
 import { Settings } from "./pages/Settings";
 import { Pairing } from "./pages/Pairing";
 import { getVersion } from "@tauri-apps/api/app";
-import logo from "./iloader.svg";
+import logo from "./iosbox-loader.svg";
 import { GlassCard } from "./components/GlassCard";
 import { useTranslation } from "react-i18next";
 import { usePlatform } from "./PlatformContext";
@@ -41,6 +41,7 @@ function App() {
   const [version, setVersion] = useState<string>("");
 
   const [logsOpen, setLogsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const refreshDevicesRef = useRef<(() => void) | null>(null);
 
   const [noKeyringAvailable, setNoKeyringAvailable] = useState<boolean>(false);
@@ -207,7 +208,7 @@ function App() {
             className="toolbar-button"
             onClick={async () => {
               try {
-                await openUrl("https://github.com/nab138/iloader");
+                await openUrl("https://github.com/solominidin71-creator/IOSBox-loader");
               } catch (error) {
                 console.error("Failed to open GitHub link", error);
                 toast.error(t("app.open_github_failed"));
@@ -239,9 +240,9 @@ function App() {
           <section className="workspace-section">
             <p className="section-label">{t("app.section_management")}</p>
             <div className="workspace-list">
-              <a className="workspace-list-item" href="#loader-settings">
+              <button className="workspace-list-item" onClick={() => setSettingsOpen(true)}>
                 <strong>⚙ {t("app.settings")}</strong>
-              </a>
+              </button>
               <button className="workspace-list-item" onClick={() => setLogsOpen(true)}>
                 {t("settings.view_logs")}
                 <span aria-hidden="true">{shortcutLabel("⌘L", "Ctrl+L")}</span>
@@ -402,20 +403,17 @@ function App() {
               </div>
             </GlassCard>
           </section>
-          <section id="loader-settings" tabIndex={-1} className="workspace-section">
-            <p className="section-label">{t("app.settings")}</p>
-            <GlassCard className="panel settings-panel">
-              <Settings
-                logsOpen={logsOpen}
-                setLogsOpen={setLogsOpen}
-                ensureSelectedDevice={ensureSelectedDevice}
-                setSelectedDevice={setSelectedDevice}
-                platform={platform}
-                shortcutLabel={shortcutLabel}
-                checkKeyring={checkKeyring}
-              />
-            </GlassCard>
-          </section>
+          <Settings
+            settingsOpen={settingsOpen}
+            setSettingsOpen={setSettingsOpen}
+            logsOpen={logsOpen}
+            setLogsOpen={setLogsOpen}
+            ensureSelectedDevice={ensureSelectedDevice}
+            setSelectedDevice={setSelectedDevice}
+            platform={platform}
+            shortcutLabel={shortcutLabel}
+            checkKeyring={checkKeyring}
+          />
           {operationState && (
             <OperationView
               operationState={operationState}

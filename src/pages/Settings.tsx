@@ -15,6 +15,8 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { DeviceInfo } from "../Device";
 
 type SettingsProps = {
+  settingsOpen: boolean;
+  setSettingsOpen: (open: boolean) => void;
   logsOpen: boolean;
   setLogsOpen: (open: boolean) => void;
   ensureSelectedDevice: () => boolean;
@@ -49,6 +51,8 @@ let anisetteServers = [
 ];
 
 export const Settings = ({
+  settingsOpen,
+  setSettingsOpen,
   logsOpen,
   setLogsOpen,
   ensureSelectedDevice,
@@ -123,7 +127,9 @@ export const Settings = ({
 
   return (
     <>
-      <div className="settings-container">
+      <Modal isOpen={settingsOpen} close={() => setSettingsOpen(false)}>
+        <h2 className="settings-title">{t("app.settings")}</h2>
+        <div className="settings-container">
         <Dropdown
           label={t("settings.anisette_server")}
           labelId="anisette-label"
@@ -215,7 +221,7 @@ export const Settings = ({
           >
             {t("settings.delete_stored_rppairing")}
           </button>
-          <button onClick={() => setLogsOpen(true)}>
+          <button onClick={() => { setSettingsOpen(false); setLogsOpen(true); }}>
             {t("settings.view_logs")}
             <span
               aria-hidden="true"
@@ -223,6 +229,39 @@ export const Settings = ({
             >{` (${shortcutLabel("⌘L", "Ctrl+L")})`}</span>
           </button>
         </div>
+        <div>
+          <label className="settings-label">
+            {t("settings.dont_use_keyring")}
+            <input
+              type="checkbox"
+              checked={overrideKeyring}
+              onChange={(e) => {
+                setOverrideKeyring(e.target.checked);
+              }}
+            />
+          </label>
+          <span className="settings-hint">
+            {t("settings.dont_use_keyring_message")}
+          </span>
+        </div>
+        {/* <div>
+          <label className="settings-label">
+            Allow App ID deletion:
+            <input
+              type="checkbox"
+              checked={appIdDeletion}
+              onChange={(e) => {
+                setAppIdDeletion(e.target.checked);
+              }}
+            />
+          </label>
+          <span className="settings-hint">
+            Not recommended for free dev accounts, this just hides them from the
+            list. You still need to wait for them to expire to free up space.
+          </span>
+        </div> */}
+        </div>
+      </Modal>
         <Modal
           isOpen={logsOpen}
           close={() => setLogsOpen(false)}
@@ -279,38 +318,6 @@ export const Settings = ({
             )}
           </div>
         </Modal>
-        <div>
-          <label className="settings-label">
-            {t("settings.dont_use_keyring")}
-            <input
-              type="checkbox"
-              checked={overrideKeyring}
-              onChange={(e) => {
-                setOverrideKeyring(e.target.checked);
-              }}
-            />
-          </label>
-          <span className="settings-hint">
-            {t("settings.dont_use_keyring_message")}
-          </span>
-        </div>
-        {/* <div>
-          <label className="settings-label">
-            Allow App ID deletion:
-            <input
-              type="checkbox"
-              checked={appIdDeletion}
-              onChange={(e) => {
-                setAppIdDeletion(e.target.checked);
-              }}
-            />
-          </label>
-          <span className="settings-hint">
-            Not recommended for free dev accounts, this just hides them from the
-            list. You still need to wait for them to expire to free up space.
-          </span>
-        </div> */}
-      </div>
     </>
   );
 };
