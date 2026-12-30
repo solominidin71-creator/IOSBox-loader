@@ -425,7 +425,7 @@ function App() {
           <h2>iOSBox.ru Loader</h2>
           <p>{t("app.brand_tagline")}</p>
           <span className="version-pill">{t("version")} {version}</span>
-          <p className="about-credit">iOSBox.ru Loader © 2026</p>
+          <p className="about-credit">iOSBox.ru Loader © 2027</p>
           <div className="about-actions">
             <button onClick={() => openWebsite("https://iosbox.ru/")}>iOSBox.ru <FiExternalLink aria-hidden="true" /></button>
             <button onClick={() => openWebsite("https://github.com/solominidin71-creator/IOSBox-loader")}>{t("app.github")}</button>
