@@ -53,7 +53,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Build changed dependency lockfiles' }
       # Upload only for the approved test build. Later pushes still validate packaging.
       - name: Save test installer for one day
-        if: github.event_name == 'push' && github.event.before == '62b5e92f351dadf5515c824702061dedcb9f5a7c' && github.run_attempt == 1
+        if: github.event_name == 'push' && github.event.before == 'fc5f2c60393448b99c3a43c341c725ff93bb5fa1' && github.run_attempt == 1
         uses: actions/upload-artifact@v4
         with:
           name: iOSBox-Loader-Windows-test
