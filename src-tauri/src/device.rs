@@ -20,6 +20,8 @@ pub struct DeviceInfo {
     pub udid: String,
     pub connection_type: String,
     pub version: String,
+    #[serde(default)]
+    pub product_type: Option<String>,
 }
 
 #[derive(Deserialize, Serialize, Clone)]
@@ -105,12 +107,20 @@ pub async fn list_devices() -> Result<Vec<Result<DeviceInfo, AppError>>, AppErro
                     AppError::DeviceComs("Product version was not a string".into())
                 })?;
 
+                // Optional metadata must not prevent otherwise working device discovery.
+                let product_type = lockdown_client
+                    .get_value(Some("ProductType"), None)
+                    .await
+                    .ok()
+                    .and_then(|value| value.as_string().map(str::to_owned));
+
                 Ok::<DeviceInfo, AppError>(DeviceInfo {
                     name: device_name.to_string(),
                     id: device_uid,
                     udid: d.udid.clone(),
                     connection_type,
                     version: version.to_string(),
+                    product_type,
                 })
             }
         })
@@ -118,6 +128,15 @@ pub async fn list_devices() -> Result<Vec<Result<DeviceInfo, AppError>>, AppErro
 
     let device_infos = futures::future::join_all(device_info_futures).await;
     Ok(device_infos)
+}
+
+#[tauri::command]
+pub async fn is_device_connected(device: DeviceInfo) -> Result<bool, AppError> {
+    let mut usbmuxd = get_usbmuxd().await?;
+    let devices = usbmuxd.get_devices().await.map_err(|e| {
+        AppError::Usbmuxd("Failed to list devices from usbmuxd".into(), e.to_string())
+    })?;
+    Ok(devices.iter().any(|d| d.device_id == device.id && d.udid == device.udid))
 }
 
 #[tauri::command]

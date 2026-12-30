@@ -51,3 +51,14 @@
   border: 1px solid rgba(255, 255, 255, 0.18);
   font-size: 0.9rem;
 }
+
+.device-row { display: flex; flex-direction: column; gap: .35rem; min-width: 0; }
+.device-identification { display: flex; align-items: center; gap: .8rem; min-width: 0; text-align: left; }
+.device-symbol { border-radius: 12px; color: var(--blue); background: var(--soft); display: grid; place-items: center; width: 3rem; height: 3rem; flex: none; font-size: 1.65rem; }
+.device-meta { min-width: 0; overflow-wrap: anywhere; }
+.device-udid-row { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; font-size: .82rem; color: var(--muted); }
+.device-udid-row span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.workspace .device-udid-row button { font-size: .8rem; padding: .3rem .55rem; }
+.device-wifi-help { font-size: .85rem; color: var(--muted); }
+.device-wifi-help summary { color: var(--blue); cursor: pointer; }
+.device-wifi-help p { margin: .4rem 0 0; }

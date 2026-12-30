@@ -155,20 +155,18 @@ export const ErrorProvider: React.FC<{ children: React.ReactNode }> = ({
             {error?.type !== "underage" && (
               <p>
                 <Trans
-                  i18nKey="error.support_message"
+                  i18nKey="error.iosbox_support_message"
                   components={{
-                    discord: (
+                    support: (
                       <span
-                        onClick={() => openUrl("https://discord.gg/EA6yVgydBz")}
-                        role="link"
-                        className="error-link"
-                      />
-                    ),
-                    github: (
-                      <span
-                        onClick={() =>
-                          openUrl("https://github.com/nab138/iloader/issues")
-                        }
+                        onClick={() => openUrl("https://iosbox.ru/loader/support/").catch(() => toast.error(t("app.open_link_failed")))}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter" || event.key === " ") {
+                            event.preventDefault();
+                            openUrl("https://iosbox.ru/loader/support/").catch(() => toast.error(t("app.open_link_failed")));
+                          }
+                        }}
+                        tabIndex={0}
                         role="link"
                         className="error-link"
                       />

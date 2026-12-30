@@ -158,8 +158,25 @@ function App() {
     return false;
   }, [selectedDevice, t]);
 
+  const ensureConnectedDevice = useCallback(async () => {
+    if (!selectedDevice) {
+      toast.error(t("app.must_select_device"));
+      return false;
+    }
+    try {
+      if (await invoke<boolean>("is_device_connected", { device: selectedDevice })) return true;
+      await invoke("set_selected_device", { device: null });
+      setSelectedDevice(null);
+      refreshDevicesRef.current?.();
+      toast.error(t("device.disconnected"));
+    } catch {
+      toast.error(t("device.connection_check_failed"));
+    }
+    return false;
+  }, [selectedDevice, t]);
+
   useEffect(() => {
-    const handler = (event: KeyboardEvent) => {
+    const handler = async (event: KeyboardEvent) => {
       if (event.key === undefined) return;
       const key = event.key.toLowerCase();
       const primaryPressed = platform === "mac" ? event.metaKey : event.ctrlKey;
@@ -167,7 +184,7 @@ function App() {
 
       if (!event.shiftKey && key === "p") {
         event.preventDefault();
-        if (!ensureSelectedDevice()) return;
+        if (!await ensureConnectedDevice()) return;
         setOpenModal("pairing");
       } else if (event.shiftKey && key === "c") {
         event.preventDefault();
@@ -185,7 +202,7 @@ function App() {
 
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [platform, ensureSelectedDevice, ensuredLoggedIn]);
+  }, [platform, ensureConnectedDevice, ensuredLoggedIn]);
 
   return (
     <main className="workspace">
@@ -241,8 +258,8 @@ function App() {
               </button>
               <button
                 className="workspace-list-item"
-                onClick={() => {
-                  if (!ensureSelectedDevice()) return;
+                onClick={async () => {
+                  if (!await ensureConnectedDevice()) return;
                   setOpenModal("pairing");
                 }}
               >
@@ -292,7 +309,7 @@ function App() {
               <span className="section-hint">
                 {selectedDevice
                   ? t("app.active_device", {
-                      name: `${selectedDevice.name} (${selectedDevice.version})`,
+                      name: `${selectedDevice.name} (${selectedDevice.productType?.startsWith("iPad") ? "iPadOS" : "iOS"} ${selectedDevice.version})`,
                     })
                   : t("app.select_device")}
               </span>
@@ -316,7 +333,7 @@ function App() {
               <div className="install-options">
                 <button className="ipa-primary"
                   onClick={async () => {
-                    if (!ensuredLoggedIn() || !ensureSelectedDevice()) return;
+                    if (!ensuredLoggedIn() || !await ensureConnectedDevice()) return;
                     let path = await openFileDialog({
                       multiple: false,
                       filters: [
@@ -337,8 +354,8 @@ function App() {
                 </button>
                 <div className="build-grid">
                 <button
-                  onClick={() => {
-                    if (!ensuredLoggedIn() || !ensureSelectedDevice()) return;
+                  onClick={async () => {
+                    if (!ensuredLoggedIn() || !await ensureConnectedDevice()) return;
                     startOperation(installSideStoreOperation, {
                       nightly: false,
                       liveContainer: false,
@@ -351,8 +368,8 @@ function App() {
                   <span className="build-dot stable-build" aria-hidden="true" /><span>{t("app.sidestore_stable")}</span>
                 </button>
                 <button
-                  onClick={() => {
-                    if (!ensuredLoggedIn() || !ensureSelectedDevice()) return;
+                  onClick={async () => {
+                    if (!ensuredLoggedIn() || !await ensureConnectedDevice()) return;
                     startOperation(installSideStoreOperation, {
                       nightly: true,
                       liveContainer: false,
@@ -365,8 +382,8 @@ function App() {
                   <span className="build-dot nightly-build" aria-hidden="true" /><span>{t("app.sidestore_nightly")}</span>
                 </button>
                 <button
-                  onClick={() => {
-                    if (!ensuredLoggedIn() || !ensureSelectedDevice()) return;
+                  onClick={async () => {
+                    if (!ensuredLoggedIn() || !await ensureConnectedDevice()) return;
                     startOperation(installLiveContainerOperation, {
                       nightly: false,
                       liveContainer: true,
@@ -379,8 +396,8 @@ function App() {
                   <span className="build-dot stable-build" aria-hidden="true" /><span>{t("app.livecontainer_sidestore_stable")}</span>
                 </button>
                 <button
-                  onClick={() => {
-                    if (!ensuredLoggedIn() || !ensureSelectedDevice()) return;
+                  onClick={async () => {
+                    if (!ensuredLoggedIn() || !await ensureConnectedDevice()) return;
                     startOperation(installLiveContainerOperation, {
                       nightly: true,
                       liveContainer: true,

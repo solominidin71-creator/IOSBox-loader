@@ -101,7 +101,17 @@
     "pairing_in_progress_header": "Pairing with {{device}}...",
     "pairing_in_progress_hint": "Please unlock your device and click \"Trust,\" then enter your passcode if prompted.",
     "pairing_cancel": "Cancel",
-    "failed_select": "Failed to select device"
+    "failed_select": "Failed to select device",
+    "model_unknown": "Model unavailable",
+    "connection_unknown": "Unknown connection",
+    "disconnected": "Device disconnected. Reconnect and refresh.",
+    "connection_check_failed": "Unable to check connection. Refresh the device list.",
+    "show_udid": "Show",
+    "hide_udid": "Hide",
+    "copy_udid": "Copy UDID",
+    "copy_failed": "Unable to copy UDID",
+    "wifi_help_title": "Connect using Wi-Fi",
+    "wifi_help_text": "Windows: connect by USB, open Apple Devices, enable Show this device when on Wi-Fi in General, and apply. Keep both devices on the same network, disconnect the cable, and refresh. If the device does not appear, use USB. Wireless discovery depends on the Apple service."
   },
   "operation": {
     "failed": "Operation failed.",
@@ -287,7 +297,8 @@
         "Expired apps still count towards the 3 app limit."
       ]
     },
-    "support_message": "If the issue persists, press \"Copy to clipboard\" and send the copied error to the <discord>Discord</discord> or a <github>GitHub issue</github> for support."
+    "support_message": "If the issue persists, press \"Copy to clipboard\" and send the copied error to the <discord>Discord</discord> or a <github>GitHub issue</github> for support.",
+    "iosbox_support_message": "If the error persists, copy the message and submit it to <support>iOSBox.ru support</support>. Remove personal data, UDIDs, passwords, codes and keys before sending."
   },
   "update": {
     "new_version_available": "A new version is available: {{version}}. Do you want to update?",

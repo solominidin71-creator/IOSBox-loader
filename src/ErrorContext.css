@@ -1,5 +1,7 @@
 .error-inner {
-  background-color: rgba(0, 0, 0, 0.4);
+  background-color: var(--subtle);
+  color: var(--ink);
+  border: 1px solid var(--line);
   overflow: auto;
   padding: 0.65em;
   border-radius: 12px;
@@ -52,7 +54,7 @@
 }
 
 .error-link {
-  /* color: var(--accent-primary); */
+  color: var(--blue);
   cursor: pointer;
   text-decoration: underline;
 }

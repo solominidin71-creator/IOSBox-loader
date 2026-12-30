@@ -18,7 +18,7 @@ use crate::{
         logged_in_as, login_new, login_stored, reset_anisette_state, revoke_certificate,
     },
     device::{
-        DeviceInfoMutex, PairingCancelToken, cancel_pairing, list_devices, set_selected_device,
+        DeviceInfoMutex, PairingCancelToken, cancel_pairing, is_device_connected, list_devices, set_selected_device,
     },
     pairing::{
         delete_stored_rppairing, export_pairing_cmd, has_stored_rppairing, installed_pairing_apps,
@@ -109,6 +109,7 @@ pub fn run() {
             login_stored,
             delete_account,
             list_devices,
+            is_device_connected,
             sideload_operation,
             set_selected_device,
             install_sidestore_operation,
