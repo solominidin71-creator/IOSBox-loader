@@ -76,7 +76,7 @@ function App() {
   useEffect(() => {
     const fetchVersion = async () => {
       const version = await getVersion();
-      setVersion(version);
+      setVersion(version === "1.0.0" ? "1.0" : version);
     };
     fetchVersion();
   }, []);
@@ -425,12 +425,10 @@ function App() {
           <h2>iOSBox.ru Loader</h2>
           <p>{t("app.brand_tagline")}</p>
           <span className="version-pill">{t("version")} {version}</span>
-          <p className="about-credit">{t("app.upstream_credit")}</p>
+          <p className="about-credit">iOSBox.ru Loader © 2026</p>
           <div className="about-actions">
             <button onClick={() => openWebsite("https://iosbox.ru/")}>iOSBox.ru <FiExternalLink aria-hidden="true" /></button>
             <button onClick={() => openWebsite("https://github.com/solominidin71-creator/IOSBox-loader")}>{t("app.github")}</button>
-            <button onClick={() => openWebsite("https://github.com/nab138/iloader/blob/main/LICENSE")}>MIT · iLoader</button>
-            <button onClick={() => openWebsite("https://github.com/sponsors/nab138")}>{t("app.support_upstream")}</button>
           </div>
         </div>
       </Modal>

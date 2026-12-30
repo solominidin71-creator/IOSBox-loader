@@ -2507,7 +2507,7 @@ dependencies = [
 
 [[package]]
 name = "iloader"
-version = "2.4.8"
+version = "1.0.0"
 dependencies = [
  "chrono",
  "futures",

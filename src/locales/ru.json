@@ -51,9 +51,7 @@
     "theme_light": "Светлая",
     "theme_dark": "Тёмная",
     "about": "О программе",
-    "open_link_failed": "Не удалось открыть ссылку",
-    "upstream_credit": "На основе iLoader, copyright © 2025 nab138, лицензия MIT. iOSBox.ru Loader — независимый форк.",
-    "support_upstream": "Поддержать автора оригинала"
+    "open_link_failed": "Не удалось открыть ссылку"
   },
   "apple_id": {
     "title": "Apple ID",
