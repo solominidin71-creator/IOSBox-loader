@@ -23,7 +23,7 @@ import { Settings } from "./pages/Settings";
 import { Pairing } from "./pages/Pairing";
 import { getVersion } from "@tauri-apps/api/app";
 import { checkForUpdates } from "./update";
-import logo from "./iloader.svg";
+
 import { GlassCard } from "./components/GlassCard";
 import { useTranslation } from "react-i18next";
 import { usePlatform } from "./PlatformContext";
@@ -183,9 +183,9 @@ function App() {
       <header className="workspace-header">
         <div className="header-left">
           <div className="title-block">
-            <img src={logo} alt={t("app.logo_alt")} className="logo" />
+            <span className="iosbox-mark" aria-hidden="true">iB</span>
             <div>
-              <h1 className="title">iloader</h1>
+              <h1 className="title">iOSBox Loader</h1>
               <p className="subtitle">{t("subtitle")}</p>
             </div>
           </div>
@@ -194,6 +194,7 @@ function App() {
           </span>
         </div>
         <div className="header-actions">
+          <a className="toolbar-button settings-link" href="#loader-settings">{t("app.settings")}</a>
           <button
             className="toolbar-button"
             onClick={async () => {
@@ -317,7 +318,27 @@ function App() {
               <span className="section-hint">{t("app.choose_build")}</span>
             </div>
             <GlassCard className="panel">
-              <div className="action-row single-row">
+              <div className="action-row loader-installers">
+                <button className="ipa-primary"
+                  onClick={async () => {
+                    if (!ensuredLoggedIn() || !ensureSelectedDevice()) return;
+                    let path = await openFileDialog({
+                      multiple: false,
+                      filters: [
+                        { name: t("app.ipa_files"), extensions: ["ipa"] },
+                      ],
+                    });
+                    if (!path) return;
+                    startOperation(sideloadOperation, {
+                      appPath: path as string,
+                    }).catch((e) => {
+                      console.log(e.type);
+                      console.error(e.message);
+                    });
+                  }}
+                >
+                  {t("app.import_ipa")}
+                </button>
                 <button
                   onClick={() => {
                     if (!ensuredLoggedIn() || !ensureSelectedDevice()) return;
@@ -374,30 +395,11 @@ function App() {
                 >
                   {t("app.livecontainer_sidestore_nightly")}
                 </button>
-                <button
-                  onClick={async () => {
-                    if (!ensuredLoggedIn() || !ensureSelectedDevice()) return;
-                    let path = await openFileDialog({
-                      multiple: false,
-                      filters: [
-                        { name: t("app.ipa_files"), extensions: ["ipa"] },
-                      ],
-                    });
-                    if (!path) return;
-                    startOperation(sideloadOperation, {
-                      appPath: path as string,
-                    }).catch((e) => {
-                      console.log(e.type);
-                      console.error(e.message);
-                    });
-                  }}
-                >
-                  {t("app.import_ipa")}
-                </button>
+
               </div>
             </GlassCard>
           </section>
-          <section className="workspace-section">
+          <section className="workspace-section" id="loader-settings" tabIndex={-1}>
             <p className="section-label">{t("app.settings")}</p>
             <GlassCard className="panel settings-panel">
               <Settings
