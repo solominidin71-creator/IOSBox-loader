@@ -370,3 +370,18 @@ h3,
 h4 {
   margin: 0.5rem 0;
 }
+
+.workspace { background: radial-gradient(ellipse at top left, #172b46, #10151d 65%); }
+.workspace-header { background: #141e2def; flex-wrap: wrap; gap: .8rem; }
+.header-actions, .header-left { flex-wrap: wrap; }
+.iosbox-mark { display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: .85rem; background: #175bc4; color: white; font-size: 1.6rem; font-weight: 750; }
+.settings-link { color: inherit; text-decoration: none; }
+#loader-settings { scroll-margin-top: 8rem; }
+.workspace-content { min-width: 0; }
+.action-row.loader-installers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .65rem; }
+.loader-installers .ipa-primary { grid-column: 1 / -1; background: #175bc4; color: white; }
+@media (max-width: 760px) {
+  .workspace-header { position: static; }
+  .workspace-body { flex-direction: column; padding: 1rem; }
+  .workspace-sidebar { width: 100%; }
+}
