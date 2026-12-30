@@ -40,6 +40,7 @@ function App() {
   >(null);
   const [version, setVersion] = useState<string>("");
 
+  const [logsOpen, setLogsOpen] = useState(false);
   const refreshDevicesRef = useRef<(() => void) | null>(null);
 
   const [noKeyringAvailable, setNoKeyringAvailable] = useState<boolean>(false);
@@ -238,6 +239,13 @@ function App() {
           <section className="workspace-section">
             <p className="section-label">{t("app.section_management")}</p>
             <div className="workspace-list">
+              <a className="workspace-list-item" href="#loader-settings">
+                <strong>⚙ {t("app.settings")}</strong>
+              </a>
+              <button className="workspace-list-item" onClick={() => setLogsOpen(true)}>
+                {t("settings.view_logs")}
+                <span aria-hidden="true">{shortcutLabel("⌘L", "Ctrl+L")}</span>
+              </button>
               <button
                 className="workspace-list-item"
                 onClick={() => {
@@ -312,7 +320,28 @@ function App() {
               <span className="section-hint">{t("app.choose_build")}</span>
             </div>
             <GlassCard className="panel">
-              <div className="action-row single-row">
+              <div className="install-options">
+                <button className="ipa-primary"
+                  onClick={async () => {
+                    if (!ensuredLoggedIn() || !ensureSelectedDevice()) return;
+                    let path = await openFileDialog({
+                      multiple: false,
+                      filters: [
+                        { name: t("app.ipa_files"), extensions: ["ipa"] },
+                      ],
+                    });
+                    if (!path) return;
+                    startOperation(sideloadOperation, {
+                      appPath: path as string,
+                    }).catch((e) => {
+                      console.log(e.type);
+                      console.error(e.message);
+                    });
+                  }}
+                >
+                  {t("app.import_ipa")}
+                </button>
+                <div className="build-grid">
                 <button
                   onClick={() => {
                     if (!ensuredLoggedIn() || !ensureSelectedDevice()) return;
@@ -369,33 +398,16 @@ function App() {
                 >
                   {t("app.livecontainer_sidestore_nightly")}
                 </button>
-                <button
-                  onClick={async () => {
-                    if (!ensuredLoggedIn() || !ensureSelectedDevice()) return;
-                    let path = await openFileDialog({
-                      multiple: false,
-                      filters: [
-                        { name: t("app.ipa_files"), extensions: ["ipa"] },
-                      ],
-                    });
-                    if (!path) return;
-                    startOperation(sideloadOperation, {
-                      appPath: path as string,
-                    }).catch((e) => {
-                      console.log(e.type);
-                      console.error(e.message);
-                    });
-                  }}
-                >
-                  {t("app.import_ipa")}
-                </button>
+                </div>
               </div>
             </GlassCard>
           </section>
-          <section className="workspace-section">
+          <section id="loader-settings" tabIndex={-1} className="workspace-section">
             <p className="section-label">{t("app.settings")}</p>
             <GlassCard className="panel settings-panel">
               <Settings
+                logsOpen={logsOpen}
+                setLogsOpen={setLogsOpen}
                 ensureSelectedDevice={ensureSelectedDevice}
                 setSelectedDevice={setSelectedDevice}
                 platform={platform}

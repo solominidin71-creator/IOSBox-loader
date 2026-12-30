@@ -370,3 +370,42 @@ h3,
 h4 {
   margin: 0.5rem 0;
 }
+
+/* Keep installation choices together at the default desktop window size. */
+.workspace-body { gap: 1.25rem; padding: 1.25rem; }
+.workspace-sidebar { width: clamp(13rem, 27%, 19rem); }
+.workspace-content, .workspace-sidebar { min-width: 0; }
+.workspace-header { flex-wrap: wrap; gap: .75rem; padding: .8rem 1.25rem; }
+.toolbar-button, .version-pill { min-width: 0; padding: .4rem .7rem; }
+.install-options, .build-grid { display: grid; gap: .65rem; }
+.build-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.build-grid button { overflow-wrap: anywhere; }
+button.ipa-primary { background: #205bd6; border-color: #205bd6; color: white; }
+button.ipa-primary:hover:not(:disabled) { background: #174caf; }
+a.workspace-list-item { text-decoration: none; }
+#loader-settings { scroll-margin-top: 7rem; }
+.workspace :focus-visible { outline: 3px solid #558ff5; outline-offset: 2px; }
+@media (prefers-color-scheme: light) {
+  .workspace { background: #f4f7fd; color: #192943; --text-muted: #52637a; }
+  .workspace-header { background: #f9fbfff2; border-color: #d4dfef; }
+  .workspace .panel, .workspace .workspace-list {
+    background: white; border-color: #d4dfef; box-shadow: 0 5px 20px #2445720b;
+  }
+  .workspace :is(.version-pill, .toolbar-button, .build-grid button, .device-card) {
+    background: #edf3fe; color: #223958; border-color: #cbd8eb;
+  }
+   .workspace :is(.settings-panel button, .credentials button, .action-button) { background-color: #294568; color: white; }
+ 
+  .workspace :is(input, select, .modal) { color: #f2f2f7; }
+  .workspace .workspace-list-item { border-color: #e5eaf2; }
+  .workspace .workspace-list-item:hover { background: #e8f0ff; color: #172e50; }
+  .workspace :is(.section-hint, .workspace-list-item span, .logged-label) { color: #52637a; }
+  .workspace :is(.logged-value, .stored-email) { color: #192943; }
+  .workspace .modal { --text-muted: #acb7c7; }
+}
+@media (max-width: 768px) {
+  .workspace-header { position: static; }
+  .workspace-sidebar { width: 100%; }
+  .workspace-content { order: -1; }
+  #loader-settings { scroll-margin-top: 1rem; }
+}

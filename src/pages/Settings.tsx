@@ -15,6 +15,8 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { DeviceInfo } from "../Device";
 
 type SettingsProps = {
+  logsOpen: boolean;
+  setLogsOpen: (open: boolean) => void;
   ensureSelectedDevice: () => boolean;
   setSelectedDevice: (device: DeviceInfo | null) => void;
   platform: string;
@@ -47,6 +49,8 @@ let anisetteServers = [
 ];
 
 export const Settings = ({
+  logsOpen,
+  setLogsOpen,
   ensureSelectedDevice,
   setSelectedDevice,
   platform,
@@ -67,7 +71,6 @@ export const Settings = ({
   //   "appIdDeletion",
   //   false,
   // );
-  const [logsOpen, setLogsOpen] = useState(false);
   const [logLevelFilter, setLogLevelFilter] = useState("3");
   const logs = useLogs();
   const { err } = useError();
