@@ -50,5 +50,12 @@ jobs:
           $installer | ForEach-Object { Get-FileHash $_.FullName -Algorithm SHA256 }
           git diff --exit-code -- bun.lock src-tauri/Cargo.lock
           if ($LASTEXITCODE -ne 0) { throw 'Build changed dependency lockfiles' }
-      # This stage only validates compilation and packaging.
-      # No Apple credentials, signing secrets, artifact upload, release, or deployment.
+      # Upload only for the approved test build. Later pushes still validate packaging.
+      - name: Save test installer for one day
+        if: github.event_name == 'push' && github.event.before == '9a801d98719a448715889e40423619de57e64cbd' && github.run_attempt == 1
+        uses: actions/upload-artifact@v4
+        with:
+          name: iOSBox-Loader-Windows-test
+          path: src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+          retention-days: 1
