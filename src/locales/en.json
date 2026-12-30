@@ -45,7 +45,16 @@
     "must_be_logged_in": "You must be logged in!",
     "must_select_device": "You must select a device!",
     "ipa_files": "IPA Files",
-    "logo_alt": "iloader logo"
+    "logo_alt": "iOSBox.ru Loader logo",
+    "brand_tagline": "IPA installation companion",
+    "appearance": "Appearance",
+    "theme_system": "System",
+    "theme_light": "Light",
+    "theme_dark": "Dark",
+    "about": "About",
+    "open_link_failed": "Unable to open link",
+    "upstream_credit": "Based on iLoader, copyright © 2025 nab138, MIT license. iOSBox.ru Loader is an independent fork.",
+    "support_upstream": "Support original developer"
   },
   "apple_id": {
     "title": "Apple ID",
@@ -246,8 +255,12 @@
         "Ensure your device is properly connected to your computer.",
         "Unplug and reconnect the device. If the issue persists, try a different USB port and cable."
       ],
-      "not_logged_in": ["Sign in to your Apple ID first."],
-      "no_device_selected": ["Select a device before continuing."],
+      "not_logged_in": [
+        "Sign in to your Apple ID first."
+      ],
+      "no_device_selected": [
+        "Select a device before continuing."
+      ],
       "anisette": [
         "Ensure your computer is connected to the internet.",
         "Change your anisette server. Try several different servers.",

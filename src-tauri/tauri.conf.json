@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "iOSBox Loader",
+  "productName": "iOSBox.ru Loader",
   "version": "2.4.8",
   "identifier": "ru.iosbox.loader",
   "build": {
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "iOSBox Loader",
+        "title": "iOSBox.ru Loader",
         "width": 1120,
         "height": 760,
         "minHeight": 520,
@@ -41,7 +41,8 @@
         "installerIcon": "icons/icon.ico",
         "uninstallerIcon": "icons/icon.ico"
       }
-    }
+    },
+    "publisher": "iOSBox.ru"
   },
   "mainBinaryName": "iOSBox-Loader"
 }

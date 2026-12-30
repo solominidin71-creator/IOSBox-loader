@@ -26,6 +26,8 @@ import logo from "./iosbox-loader.svg";
 import { GlassCard } from "./components/GlassCard";
 import { useTranslation } from "react-i18next";
 import { usePlatform } from "./PlatformContext";
+import { useStore } from "./StoreContext";
+import { FiDownload, FiSettings, FiList, FiRefreshCw, FiKey, FiLink, FiGrid, FiExternalLink, FiInfo } from "react-icons/fi";
 
 function App() {
   const { t } = useTranslation();
@@ -42,6 +44,16 @@ function App() {
 
   const [logsOpen, setLogsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const [theme, setTheme] = useStore<"system" | "light" | "dark">("appearance", "system");
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    return () => { delete document.documentElement.dataset.theme; };
+  }, [theme]);
+  const openWebsite = async (url: string) => {
+    try { await openUrl(url); }
+    catch (error) { console.error("Unable to open link", error); toast.error(t("app.open_link_failed")); }
+  };
   const refreshDevicesRef = useRef<(() => void) | null>(null);
 
   const [noKeyringAvailable, setNoKeyringAvailable] = useState<boolean>(false);
@@ -181,41 +193,25 @@ function App() {
         <div className="header-left">
           <div className="title-block">
             <img src={logo} alt={t("app.logo_alt")} className="logo" />
-            <div>
-              <h1 className="title">iOSBox Loader</h1>
-              <p className="subtitle">{t("subtitle")}</p>
+            <div className="brand-copy">
+              <h1 className="title">iOSBox<span className="brand-domain">.ru</span></h1>
+              <span className="brand-product">LOADER</span>
+              <p className="subtitle">{t("app.brand_tagline")}</p>
             </div>
           </div>
-          <span className="version-pill">
-            {t("version")} {version}
-          </span>
         </div>
         <div className="header-actions">
-          <button
-            className="toolbar-button"
-            onClick={async () => {
-              try {
-                await openUrl("https://github.com/sponsors/nab138");
-              } catch (error) {
-                console.error("Failed to open GitHub link", error);
-                toast.error(t("app.open_github_failed"));
-              }
-            }}
-          >
-            ❤️ {t("app.donate")}
+          <select className="theme-select" aria-label={t("app.appearance")} value={theme}
+            onChange={(e) => setTheme(e.target.value as "system" | "light" | "dark")}>
+            <option value="system">{t("app.theme_system")}</option>
+            <option value="light">{t("app.theme_light")}</option>
+            <option value="dark">{t("app.theme_dark")}</option>
+          </select>
+          <button className="toolbar-button site-link" onClick={() => openWebsite("https://iosbox.ru/")}>
+            iOSBox.ru <FiExternalLink aria-hidden="true" />
           </button>
-          <button
-            className="toolbar-button"
-            onClick={async () => {
-              try {
-                await openUrl("https://github.com/solominidin71-creator/IOSBox-loader");
-              } catch (error) {
-                console.error("Failed to open GitHub link", error);
-                toast.error(t("app.open_github_failed"));
-              }
-            }}
-          >
-            {t("app.github")}
+          <button className="toolbar-button about-button" onClick={() => setAboutOpen(true)}>
+            <FiInfo aria-hidden="true" /> {t("app.about")}
           </button>
         </div>
       </header>
@@ -224,10 +220,6 @@ function App() {
           <section className="workspace-section">
             <div className="section-header">
               <p className="section-label">{t("app.section_account")}</p>
-              {/* here to ensure spacing and stuff is correct */}
-              <span className="section-hint placeholder" aria-hidden="true">
-                Placeholder
-              </span>
             </div>
             <GlassCard className="panel">
               <AppleID
@@ -241,10 +233,10 @@ function App() {
             <p className="section-label">{t("app.section_management")}</p>
             <div className="workspace-list">
               <button className="workspace-list-item" onClick={() => setSettingsOpen(true)}>
-                <strong>⚙ {t("app.settings")}</strong>
+                <span className="nav-label"><FiSettings aria-hidden="true" />{t("app.settings")}</span>
               </button>
               <button className="workspace-list-item" onClick={() => setLogsOpen(true)}>
-                {t("settings.view_logs")}
+                <span className="nav-label"><FiList aria-hidden="true" />{t("settings.view_logs")}</span>
                 <span aria-hidden="true">{shortcutLabel("⌘L", "Ctrl+L")}</span>
               </button>
               <button
@@ -254,7 +246,7 @@ function App() {
                   setOpenModal("pairing");
                 }}
               >
-                {t("app.manage_pairing_file")}{" "}
+                <span className="nav-label"><FiLink aria-hidden="true" />{t("app.manage_pairing_file")}</span>
                 <span aria-hidden="true">{shortcutLabel("⌘P", "Ctrl+P")}</span>
               </button>
               <button
@@ -263,7 +255,7 @@ function App() {
                   refreshDevicesRef.current?.();
                 }}
               >
-                {t("app.refresh_devices")}{" "}
+                <span className="nav-label"><FiRefreshCw aria-hidden="true" />{t("app.refresh_devices")}</span>
                 <span aria-hidden="true">{shortcutLabel("⌘R", "Ctrl+R")}</span>
               </button>
               <button
@@ -273,7 +265,7 @@ function App() {
                   setOpenModal("certificates");
                 }}
               >
-                {t("app.certificates")}{" "}
+                <span className="nav-label"><FiKey aria-hidden="true" />{t("app.certificates")}</span>
                 <span aria-hidden="true">
                   {shortcutLabel("⌘⇧C", "Ctrl+Shift+C")}
                 </span>
@@ -285,7 +277,7 @@ function App() {
                   setOpenModal("appids");
                 }}
               >
-                {t("app.app_ids")}{" "}
+                <span className="nav-label"><FiGrid aria-hidden="true" />{t("app.app_ids")}</span>
                 <span aria-hidden="true">
                   {shortcutLabel("⌘⇧A", "Ctrl+Shift+A")}
                 </span>
@@ -305,7 +297,7 @@ function App() {
                   : t("app.select_device")}
               </span>
             </div>
-            <GlassCard className="panel">
+            <GlassCard className="panel device-panel">
               <Device
                 selectedDevice={selectedDevice}
                 setSelectedDevice={setSelectedDevice}
@@ -320,7 +312,7 @@ function App() {
               <p className="section-label">{t("app.installers")}</p>
               <span className="section-hint">{t("app.choose_build")}</span>
             </div>
-            <GlassCard className="panel">
+            <GlassCard className="panel installer-panel">
               <div className="install-options">
                 <button className="ipa-primary"
                   onClick={async () => {
@@ -340,7 +332,8 @@ function App() {
                     });
                   }}
                 >
-                  {t("app.import_ipa")}
+                  <FiDownload aria-hidden="true" className="ipa-icon" />
+                  <span>{t("app.import_ipa")}</span>
                 </button>
                 <div className="build-grid">
                 <button
@@ -355,7 +348,7 @@ function App() {
                     });
                   }}
                 >
-                  {t("app.sidestore_stable")}
+                  <span className="build-dot stable-build" aria-hidden="true" /><span>{t("app.sidestore_stable")}</span>
                 </button>
                 <button
                   onClick={() => {
@@ -369,7 +362,7 @@ function App() {
                     });
                   }}
                 >
-                  {t("app.sidestore_nightly")}
+                  <span className="build-dot nightly-build" aria-hidden="true" /><span>{t("app.sidestore_nightly")}</span>
                 </button>
                 <button
                   onClick={() => {
@@ -383,7 +376,7 @@ function App() {
                     });
                   }}
                 >
-                  {t("app.livecontainer_sidestore_stable")}
+                  <span className="build-dot stable-build" aria-hidden="true" /><span>{t("app.livecontainer_sidestore_stable")}</span>
                 </button>
                 <button
                   onClick={() => {
@@ -397,7 +390,7 @@ function App() {
                     });
                   }}
                 >
-                  {t("app.livecontainer_sidestore_nightly")}
+                  <span className="build-dot nightly-build" aria-hidden="true" /><span>{t("app.livecontainer_sidestore_nightly")}</span>
                 </button>
                 </div>
               </div>
@@ -422,6 +415,25 @@ function App() {
           )}
         </section>
       </div>
+      <footer className="workspace-footer">
+        <span>{t("version")} {version}</span>
+        <button className="footer-link" onClick={() => openWebsite("https://iosbox.ru/")}>iosbox.ru</button>
+      </footer>
+      <Modal isOpen={aboutOpen} close={() => setAboutOpen(false)}>
+        <div className="about-panel">
+          <img src={logo} className="about-logo" alt={t("app.logo_alt")} />
+          <h2>iOSBox.ru Loader</h2>
+          <p>{t("app.brand_tagline")}</p>
+          <span className="version-pill">{t("version")} {version}</span>
+          <p className="about-credit">{t("app.upstream_credit")}</p>
+          <div className="about-actions">
+            <button onClick={() => openWebsite("https://iosbox.ru/")}>iOSBox.ru <FiExternalLink aria-hidden="true" /></button>
+            <button onClick={() => openWebsite("https://github.com/solominidin71-creator/IOSBox-loader")}>{t("app.github")}</button>
+            <button onClick={() => openWebsite("https://github.com/nab138/iloader/blob/main/LICENSE")}>MIT · iLoader</button>
+            <button onClick={() => openWebsite("https://github.com/sponsors/nab138")}>{t("app.support_upstream")}</button>
+          </div>
+        </div>
+      </Modal>
       <Modal
         isOpen={openModal === "certificates"}
         close={() => setOpenModal(null)}
