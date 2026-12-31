@@ -1,0 +1,25 @@
+.installed-apps { width: min(58rem, 76vw); color: var(--ink); }
+.installed-apps-header, .installed-apps-toolbar { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.installed-apps-header h2 { margin: 0; font-size: 1.45rem; }
+.installed-apps-header p, .installed-apps-summary, .installed-apps-note { margin: .4rem 0 .75rem; color: var(--muted); font-size: .85rem; }
+.installed-apps-header button { display: flex; gap: .45rem; align-items: center; }
+.installed-apps-toolbar { flex-wrap: wrap; margin-top: .75rem; }
+.installed-apps-search { display: flex; align-items: center; gap: .6rem; flex: 1 1 15rem; min-width: 0; color: var(--blue); }
+.installed-apps-search input { width: 100%; min-width: 0; }
+.installed-apps-filter { display: flex; align-items: center; gap: .4rem; font-size: .85rem; color: var(--ink); }
+.installed-apps-filter input { accent-color: var(--blue); }
+.installed-apps-list { list-style: none; padding: 0; margin: .5rem 0; max-height: 48vh; overflow-y: auto; border: 1px solid var(--line); background: var(--surface); border-radius: 14px; }
+.installed-app-row { display: grid; grid-template-columns: 2.5rem minmax(0, 1fr) minmax(7rem, 27%); gap: .75rem; align-items: center; padding: .8rem; }
+.installed-app-row + .installed-app-row { border-top: 1px solid var(--line); }
+.installed-app-symbol { width: 2.5rem; height: 2.5rem; display: grid; place-items: center; border-radius: 11px; background: var(--soft); color: var(--blue); }
+.installed-app-info, .installed-app-meta { display: flex; flex-direction: column; min-width: 0; gap: .15rem; overflow-wrap: anywhere; }
+.installed-app-info span, .installed-app-meta { color: var(--muted); font-size: .8rem; }
+.installed-app-bundle { user-select: text; -webkit-user-select: text; }
+.installed-app-meta { text-align: right; }
+.installed-app-offloaded { color: var(--ink); font-weight: 650; }
+@media (max-width: 600px) {
+  .installed-apps { width: 75vw; }
+  .installed-apps-header { align-items: flex-start; flex-wrap: wrap; }
+  .installed-app-row { grid-template-columns: 2.5rem minmax(0, 1fr); }
+  .installed-app-meta { grid-column: 2; text-align: left; }
+}

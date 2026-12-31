@@ -305,5 +305,22 @@
     "updating": "Updating...",
     "downloaded_restarting": "Update downloaded! Restarting app...",
     "failed_download": "Failed to download update: {{error}}"
+  },
+  "installed_apps": {
+    "title": "Installed apps",
+    "search": "Search apps",
+    "offloaded_only": "Offloaded only",
+    "count": "Showing {{shown}} of {{total}}",
+    "offloaded_count": "Offloaded: {{count}}",
+    "loading": "Reading installed apps…",
+    "error": "Could not read the app list. Unlock your device, check the connection, and refresh.",
+    "empty": "No matching apps.",
+    "offloaded": "Offloaded",
+    "installed": "Installed",
+    "status_unknown": "Status unknown",
+    "backup_eligible": "Backup eligible",
+    "backup_unavailable": "Not backup eligible",
+    "backup_unknown": "Backup eligibility unknown",
+    "read_only": "This list reads app metadata only. Backup eligibility is reported by the device and does not guarantee that data can be restored. No app files are changed."
   }
 }

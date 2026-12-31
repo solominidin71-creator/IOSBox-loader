@@ -8,6 +8,7 @@ mod sideload;
 mod pairing;
 #[macro_use]
 mod secure_storage;
+mod installed_apps;
 mod error;
 mod logging;
 mod operation;
@@ -20,6 +21,7 @@ use crate::{
     device::{
         DeviceInfoMutex, PairingCancelToken, cancel_pairing, is_device_connected, list_devices, set_selected_device,
     },
+    installed_apps::list_installed_apps,
     pairing::{
         delete_stored_rppairing, export_pairing_cmd, has_stored_rppairing, installed_pairing_apps,
         place_pairing_cmd,
@@ -118,6 +120,7 @@ pub fn run() {
             list_app_ids,
             delete_app_id,
             installed_pairing_apps,
+            list_installed_apps,
             place_pairing_cmd,
             reset_anisette_state,
             export_pairing_cmd,
