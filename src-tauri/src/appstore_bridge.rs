@@ -59,6 +59,8 @@ pub struct StoreApp {
     version: Option<String>,
     purchase_date: Option<String>,
     kind: Option<String>,
+    icon_url: Option<String>,
+    artist: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -66,6 +68,7 @@ pub struct StoreResponse {
     bridge: bool,
     status: String,
     email: Option<String>,
+    country: Option<String>,
     error_code: Option<String>,
     apps: Option<Vec<StoreApp>>,
     page: Option<u32>,
@@ -75,7 +78,7 @@ pub struct StoreResponse {
 
 impl StoreResponse {
     fn signed_out() -> Self {
-        Self { bridge:true, status:"signed_out".into(), email:None, error_code:None,
+        Self { bridge:true, status:"signed_out".into(), email:None, country:None, error_code:None,
             apps:None, page:None, total:None, count:None }
     }
 }
@@ -133,7 +136,8 @@ impl Bridge {
             .map_err(|_| AppError::Misc("Unable to send App Store request".into()))?;
         self.input.write_all(b"\n").and_then(|_| self.input.flush())
             .map_err(|_| AppError::Misc("Unable to send App Store request".into()))?;
-        self.responses.recv_timeout(Duration::from_secs(300))
+        let timeout = if req.get("action").and_then(Value::as_str) == Some("download") { 1800 } else { 300 };
+        self.responses.recv_timeout(Duration::from_secs(timeout))
             .map_err(|_| AppError::Misc("App Store helper timed out or stopped".into()))
     }
 }
@@ -196,4 +200,15 @@ pub async fn appstore_list(app: AppHandle, state: State<'_, AppStoreBridgeState>
 #[tauri::command]
 pub fn appstore_logout(state: State<'_, AppStoreBridgeState>) {
     state.clear_primary();
+}
+
+#[tauri::command]
+pub async fn appstore_download(app: AppHandle, state: State<'_, AppStoreBridgeState>, id: String, path: String) -> Result<StoreResponse, AppError> {
+    let target = std::path::Path::new(&path);
+    if id.parse::<u64>().ok().filter(|n| *n > 0).is_none() || !target.is_absolute() ||
+        !target.extension().and_then(|s| s.to_str()).is_some_and(|s| s.eq_ignore_ascii_case("ipa")) {
+        return Err(AppError::Misc("Invalid download destination".into()));
+    }
+    let epoch = state.0.epoch.load(Ordering::SeqCst);
+    call(app, state.0.clone(), epoch, json!({"action":"download","id":id,"path":path}), false).await
 }

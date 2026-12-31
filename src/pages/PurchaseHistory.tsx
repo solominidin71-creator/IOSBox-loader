@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { open } from "@tauri-apps/plugin-dialog";
+import { open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { FiBookOpen, FiUpload, FiSearch, FiRefreshCw } from "react-icons/fi";
+import { FiBookOpen, FiUpload, FiSearch, FiRefreshCw, FiDownload, FiSmartphone, FiGlobe } from "react-icons/fi";
 import { useTranslation } from "react-i18next";
 import type { DeviceInfo } from "../Device";
 import "./InstalledApps.css";
@@ -14,11 +14,14 @@ type PurchasedApp = {
   version: string | null;
   purchaseDate: string | null;
   kind: string | null;
+  iconUrl?: string | null;
+  artist?: string | null;
 };
 
 type StoreReply = {
   status: "signed_out" | "signed_in" | "two_factor" | "ok" | "error";
   email?: string | null;
+  country?: string | null;
   errorCode?: string | null;
   apps?: PurchasedApp[] | null;
   page?: number | null;
@@ -27,11 +30,25 @@ type StoreReply = {
 };
 const appKey = (app: PurchasedApp) => app.id ? "id:" + app.id : "bundle:" + app.bundleId;
 
-export function PurchaseHistory({ device, primaryEmail }: { device: DeviceInfo | null; primaryEmail: string | null }) {
+type DownloadJob = { id: string; name: string; path: string; status: "queued" | "running" | "done" | "failed"; error?: string };
+const mobileApp = (app: PurchasedApp) => (app.kind ?? "").split(", ").some(kind => kind === "iphone" || kind === "ipad");
+function AppIcon({ app }: { app: PurchasedApp }) {
+  const [failed, setFailed] = useState(false);
+  return <span className="store-app-icon">{app.iconUrl && !failed ?
+    <img src={app.iconUrl} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} /> :
+    <FiBookOpen aria-hidden="true"/>}</span>;
+}
+export function PurchaseHistory({ device, primaryEmail, onQueueActive }: { device: DeviceInfo | null; primaryEmail: string | null; onQueueActive: (active: boolean) => void }) {
   const { t } = useTranslation();
   const [apps, setApps] = useState<PurchasedApp[] | null>(null);
   const [source, setSource] = useState<"import" | "live">("import");
   const [account, setAccount] = useState<string | null>(null);
+  const [country, setCountry] = useState("");
+  const [queue, setQueue] = useState<DownloadJob[]>([]);
+  const [choosing, setChoosing] = useState(false);
+  const [installChoice, setInstallChoice] = useState<PurchasedApp | null>(null);
+  const running = useRef(false);
+  const queueActive = queue.some(job => job.status === "queued" || job.status === "running");
   const [email, setEmail] = useState(primaryEmail ?? "");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
@@ -63,6 +80,7 @@ export function PurchaseHistory({ device, primaryEmail }: { device: DeviceInfo |
     }
     if (reply.status !== "ok") { setDiagnostic(reply.errorCode ?? "history_failed"); throw new Error("history failed"); }
     const rows = reply.apps ?? [];
+    if (reply.country) setCountry(reply.country);
     setSource("live");
     setPage(reply.page ?? target);
     setTotal(reply.total ?? rows.length);
@@ -90,6 +108,7 @@ export function PurchaseHistory({ device, primaryEmail }: { device: DeviceInfo |
       if (!active) return;
       if (reply.status === "signed_in") {
         setAccount(reply.email || t("purchase_history.account_connected"));
+        setCountry(reply.country ?? "");
         setSource("live");
         try { await fetchLive(1); } catch { if (active) setError(t("purchase_history.history_failed")); }
       } else if (reply.status === "two_factor") {
@@ -126,6 +145,7 @@ export function PurchaseHistory({ device, primaryEmail }: { device: DeviceInfo |
         return;
       }
       setAccount(reply.email || t("purchase_history.account_connected"));
+        setCountry(reply.country ?? "");
       setApps(null);
       setSource("live");
       setHasMore(false);
@@ -139,6 +159,37 @@ export function PurchaseHistory({ device, primaryEmail }: { device: DeviceInfo |
     } finally { setBusy(false); }
   };
 
+  useEffect(() => { onQueueActive(queueActive || choosing); }, [queueActive, choosing, onQueueActive]);
+  useEffect(() => {
+    if (running.current) return;
+    const job = queue.find(item => item.status === "queued");
+    if (!job) return;
+    running.current = true;
+    setQueue(previous => previous.map<DownloadJob>(item => item === job ? {...item, status:"running"} : item));
+    void invoke<StoreReply>("appstore_download", {id:job.id, path:job.path}).then(reply => {
+      running.current = false;
+      setQueue(previous => previous.map<DownloadJob>(item => item.path === job.path && item.status === "running" ?
+        {...item,status:reply.status === "ok" ? "done" : "failed",error:reply.status === "ok" ? undefined : reply.errorCode ?? "session_expired"} : item));
+    }).catch(() => {
+      running.current = false;
+      setQueue(previous => previous.map<DownloadJob>(item => item.path === job.path && item.status === "running" ?
+        {...item,status:"failed",error:"bridge_unavailable"} : item));
+    });
+  }, [queue]);
+
+  const enqueue = async (app: PurchasedApp) => {
+    if (!app.id || !account || source !== "live" || !mobileApp(app)) return;
+    setChoosing(true);
+    try {
+      const path = await save({defaultPath:"app-"+app.id+".ipa",filters:[{name:"IPA",extensions:["ipa"]}]});
+      if (!path) return;
+      const id = app.id;
+      setQueue(previous => previous.some(item => item.path === path && (item.status === "running" || item.status === "queued")) ? previous :
+        [...previous,{id,name:app.name,path,status:"queued" as const}]);
+    } catch { setError(t("purchase_history.download_error")); }
+    finally { setChoosing(false); }
+  };
+  const storeUrl = (app: PurchasedApp) => "https://apps.apple.com/" + (country ? country + "/" : "") + "app/id" + app.id;
   const refreshLive = async (target: number) => {
     setBusy(true);
     setError("");
@@ -155,6 +206,8 @@ export function PurchaseHistory({ device, primaryEmail }: { device: DeviceInfo |
     try {
       await invoke("appstore_logout");
       setAccount(null);
+      setCountry("");
+      setQueue([]);
       setApps(null);
       setPage(0);
       setTotal(0);
@@ -205,13 +258,13 @@ export function PurchaseHistory({ device, primaryEmail }: { device: DeviceInfo |
         <h2>{t("purchase_history.title")}</h2>
         <p>{t("purchase_history.live_subtitle")}</p>
       </div>
-      <button disabled={busy || checking} onClick={load}><FiUpload aria-hidden="true"/> {t("purchase_history.import")}</button>
+      <button disabled={busy || checking || queueActive || choosing} onClick={load}><FiUpload aria-hidden="true"/> {t("purchase_history.import")}</button>
     </header>
     <div className="purchase-history-account">
       {checking ? <p role="status">{t("purchase_history.connecting")}</p> : account ? <div className="purchase-history-account-row">
         <div><strong>{t("purchase_history.account_connected")}</strong><p>{account}</p></div>
-        <button type="button" disabled={busy || checking} onClick={() => refreshLive(1)}>{t("purchase_history.load_live")}</button>
-        <button type="button" disabled={busy || checking} onClick={logout}>{t("purchase_history.logout")}</button>
+        <button type="button" disabled={busy || checking || queueActive || choosing} onClick={() => refreshLive(1)}>{t("purchase_history.load_live")}</button>
+        <button type="button" disabled={busy || checking || queueActive || choosing} onClick={logout}>{t("purchase_history.logout")}</button>
       </div> : <form onSubmit={login} autoComplete="off">
         <h3>{t("purchase_history.sign_in")}</h3>
         <p>{t(twoFactor ? "purchase_history.second_factor_notice" : "purchase_history.session_notice")}</p>
@@ -224,11 +277,29 @@ export function PurchaseHistory({ device, primaryEmail }: { device: DeviceInfo |
             value={code} onChange={event => setCode(event.target.value.replace(/\D/g, "").slice(0,6))} /></label>}
         </div>
         <div className="purchase-history-account-row">
-          <button type="submit" disabled={busy || checking}>{t(twoFactor ? "purchase_history.verify" : "purchase_history.sign_in")}</button>
+          <button type="submit" disabled={busy || checking || queueActive || choosing}>{t(twoFactor ? "purchase_history.verify" : "purchase_history.sign_in")}</button>
           {twoFactor && <button type="button" disabled={busy} onClick={logout}>{t("common.cancel")}</button>}
         </div>
       </form>}
     </div>
+    {account && <div className="store-country">
+      <FiGlobe aria-hidden="true"/> <div><strong>{t("purchase_history.store_country")}</strong><p>{country ? country.toUpperCase() : t("installed_apps.status_unknown")}</p></div>
+      <button disabled={queueActive || busy} onClick={() => openUrl("https://account.apple.com/").catch(() => setError(t("app.open_link_failed")))}>{t("purchase_history.change_country")}</button>
+    </div>}
+    {queue.length > 0 && <section className="store-downloads" aria-label={t("purchase_history.download_queue")}>
+      <div className="store-download-title"><strong>{t("purchase_history.download_queue")}</strong><button disabled={queueActive} onClick={() => setQueue([])}>{t("purchase_history.clear_queue")}</button></div>
+      {queue.map((job,index) => <div className="store-download-row" key={job.path+index}>
+        <span>{job.name}</span><span className={"store-job-"+job.status}>{t("purchase_history.job_"+job.status)}{job.error ? " · "+job.error : ""}</span>
+        {job.status === "queued" && <button onClick={() => setQueue(previous => previous.filter(item => item !== job))}>{t("common.cancel")}</button>}
+      </div>)}
+      {queueActive && <p>{t("purchase_history.keep_open")}</p>}
+    </section>}
+    {installChoice && <section className="store-install-choice" role="dialog" aria-label={t("purchase_history.on_iphone")}>
+      <div className="store-download-title"><strong>{installChoice.name}</strong><button onClick={() => setInstallChoice(null)}>{t("common.cancel")}</button></div>
+      <p>{t("purchase_history.install_notice")}</p>
+      <button onClick={() => {void openUrl(storeUrl(installChoice)).catch(() => setError(t("app.open_link_failed")));}}>{t("purchase_history.open_store")}</button>
+      <button onClick={() => {void navigator.clipboard.writeText(storeUrl(installChoice)).catch(() => setError(t("purchase_history.download_error")));}}>{t("purchase_history.copy_store_link")}</button>
+    </section>}
     <details className="purchase-history-help">
       <summary>{t("purchase_history.how")}</summary>
       <p>{t("purchase_history.instructions")}</p>
@@ -248,7 +319,7 @@ export function PurchaseHistory({ device, primaryEmail }: { device: DeviceInfo |
           <input type="search" value={query} onChange={e => setQuery(e.target.value)}
             aria-label={t("installed_apps.search")} placeholder={t("installed_apps.search")} />
         </label>
-        <button disabled={!device || busy} onClick={compare}><FiRefreshCw aria-hidden="true"/> {t("purchase_history.compare")}</button>
+        <button disabled={!device || busy || queueActive} onClick={compare}><FiRefreshCw aria-hidden="true"/> {t("purchase_history.compare")}</button>
         {installed && <label className="installed-apps-filter"><input type="checkbox" checked={onlyMissing} onChange={e => setOnlyMissing(e.target.checked)}/>{t("purchase_history.missing_only")}</label>}
       </div>
       <p role="status" className="installed-apps-summary">{t("installed_apps.count", { shown: filtered.length, total: apps.length })}
@@ -257,9 +328,10 @@ export function PurchaseHistory({ device, primaryEmail }: { device: DeviceInfo |
       {filtered.length === 0 && <p>{t("installed_apps.empty")}</p>}
       <ul className="installed-apps-list" aria-label={t("purchase_history.title")}>
         {filtered.map(app => <li key={appKey(app)} className="installed-app-row">
-          <span className="installed-app-symbol"><FiBookOpen aria-hidden="true"/></span>
+          <AppIcon key={app.iconUrl ?? ""} app={app}/>
           <div className="installed-app-info">
             <strong>{app.name}</strong>
+            {app.artist && <span>{app.artist}</span>}
             <span className="installed-app-bundle">{[app.bundleId, app.id ? "App Store ID: " + app.id : null].filter(Boolean).join(" · ")}</span>
             {app.version && <span>{t("version")} {app.version}</span>}
           </div>
@@ -267,10 +339,14 @@ export function PurchaseHistory({ device, primaryEmail }: { device: DeviceInfo |
             {app.kind && <span>{app.kind}</span>}
             {app.purchaseDate && <span>{app.purchaseDate.slice(0, 10)}</span>}
             {installed && <span>{t(!app.bundleId ? "installed_apps.status_unknown" : installed.has(app.bundleId) ? "installed_apps.installed" : "purchase_history.not_installed")}</span>}
+            {source === "live" && app.id && /^\d+$/.test(app.id) && <div className="store-row-actions">
+              <button onClick={() => setInstallChoice(app)}><FiSmartphone aria-hidden="true"/>{t("purchase_history.on_iphone")}</button>
+              {mobileApp(app) && <button disabled={!account || busy || checking || choosing || queue.some(job => job.id === app.id && (job.status === "queued" || job.status === "running"))} onClick={() => enqueue(app)}><FiDownload aria-hidden="true"/>{t("purchase_history.download")}</button>}
+            </div>}
           </div>
         </li>)}
       </ul>
-      {source === "live" && hasMore && <button type="button" disabled={busy} onClick={() => refreshLive(page + 1)}>{t("purchase_history.more")}</button>}
+      {source === "live" && hasMore && <button type="button" disabled={busy || queueActive} onClick={() => refreshLive(page + 1)}>{t("purchase_history.more")}</button>}
       <p className="installed-apps-note">{t(source === "live" ? "purchase_history.live_notice" : "purchase_history.imported_notice")}</p>
     </>}
   </section>;

@@ -355,6 +355,21 @@
     "live_notice": "The library is returned by App Store. It may include other platforms; availability of downloads and data restore is not yet verified.",
     "connecting": "Connecting to App Store… the first attempt may take several minutes.",
     "second_factor_notice": "Apple needs a separate App Store confirmation code. Enter the new code; do not reuse the code from signing.",
-    "diagnostic_label": "Diagnostic code"
+    "diagnostic_label": "Diagnostic code",
+    "store_country": "App Store country",
+    "change_country": "Change on Apple website",
+    "download_queue": "Download queue",
+    "clear_queue": "Clear",
+    "job_queued": "Queued",
+    "job_running": "Downloading",
+    "job_done": "Downloaded",
+    "job_failed": "Failed",
+    "keep_open": "Keep this window open until downloads finish. IPA files may contain account metadata; do not share them.",
+    "download_error": "Failed to prepare download.",
+    "on_iphone": "On iPhone",
+    "download": "Download",
+    "install_notice": "Open the official listing or send its link to your iPhone. USB/Wi-Fi installation and QR transfer will be added after testing.",
+    "open_store": "Open App Store",
+    "copy_store_link": "Copy link"
   }
 }

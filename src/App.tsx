@@ -39,6 +39,7 @@ function App() {
   );
   const [loggedInAs, setLoggedInAs] = useState<string | null>(null);
   const [selectedDevice, setSelectedDevice] = useState<DeviceInfo | null>(null);
+  const [purchaseQueueActive, setPurchaseQueueActive] = useState(false);
   const [openModal, setOpenModal] = useState<
     null | "certificates" | "appids" | "pairing" | "installed-apps" | "purchase-history"
   >(null);
@@ -469,8 +470,8 @@ function App() {
       <Modal isOpen={openModal === "appids"} close={() => setOpenModal(null)}>
         <AppIds />
       </Modal>
-      <Modal isOpen={openModal === "purchase-history"} close={() => setOpenModal(null)}>
-        <PurchaseHistory device={selectedDevice} primaryEmail={loggedInAs} />
+      <Modal isOpen={openModal === "purchase-history"} close={purchaseQueueActive ? undefined : () => setOpenModal(null)} hideClose={purchaseQueueActive}>
+        <PurchaseHistory device={selectedDevice} primaryEmail={loggedInAs} onQueueActive={setPurchaseQueueActive} />
       </Modal>
       <Modal isOpen={openModal === "installed-apps"} close={() => setOpenModal(null)}>
         {selectedDevice && <InstalledApps key={selectedDevice.udid} device={selectedDevice} />}

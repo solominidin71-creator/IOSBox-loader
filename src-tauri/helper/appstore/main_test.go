@@ -47,3 +47,17 @@ func TestPendingStatusAndClearing(t *testing.T) {
     s.lastError = "sap_init"
     if s.handle(request{Action:"status"}).ErrorCode != "sap_init" { t.Fatal("missing diagnostic status") }
 }
+
+func TestCatalogSafety(t *testing.T) {
+    if storeCountry("143469-1,29") != "ru" || storeCountry("143441,34") != "us" || storeCountry("invalid") != "" { t.Fatal("incorrect storefront mapping") }
+    if safeArtwork("https://is1-ssl.mzstatic.com/image/example.png") == "" { t.Fatal("rejected Apple artwork") }
+    for _,raw := range []string{"http://is1-ssl.mzstatic.com/image.png","https://mzstatic.com.example.org/image.png","https://user@is1-ssl.mzstatic.com/image.png"} {
+        if safeArtwork(raw) != "" { t.Fatal("accepted unsafe artwork") }
+    }
+}
+func TestDownloadMustUseLoadedEntitlement(t *testing.T) {
+    var s session
+    s.reset()
+    reply := s.handle(request{Action:"download",ID:"123",Path:"not-used.ipa"})
+    if reply.ErrorCode != "not_in_library" { t.Fatal("unexpected authorization result") }
+}
