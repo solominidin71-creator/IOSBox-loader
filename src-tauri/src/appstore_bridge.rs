@@ -1,7 +1,7 @@
 use std::{
     io::{BufRead, BufReader, Write},
     process::{Child, ChildStdin, Command, Stdio},
-    sync::{Arc, Mutex, mpsc::{self, Receiver}},
+    sync::{Arc, Mutex, atomic::{AtomicU64, Ordering}, mpsc::{self, Receiver}},
     time::Duration,
 };
 use serde::{Deserialize, Serialize};
@@ -10,7 +10,45 @@ use tauri::{AppHandle, Manager, State};
 use crate::error::AppError;
 
 #[derive(Default)]
-pub struct AppStoreBridgeState(Arc<Mutex<Option<Bridge>>>);
+pub struct AppStoreBridgeState(Arc<BridgeState>);
+
+#[derive(Default)]
+struct BridgeState {
+    session: Mutex<Option<Bridge>>,
+    pending: Mutex<Option<(String, String)>>,
+    epoch: AtomicU64,
+}
+
+impl AppStoreBridgeState {
+    // Defer the second Apple authentication until the library is opened.
+    // Credentials are consumed once; never persisted by this bridge.
+    pub fn queue_primary(&self, email: String, password: String) {
+        if let Ok(mut pending) = self.0.pending.lock() {
+            self.0.epoch.fetch_add(1, Ordering::SeqCst);
+            *pending = Some((email, password));
+        }
+        self.discard_stale();
+    }
+
+    pub fn clear_primary(&self) {
+        if let Ok(mut pending) = self.0.pending.lock() {
+            self.0.epoch.fetch_add(1, Ordering::SeqCst);
+            *pending = None;
+        }
+        self.discard_stale();
+    }
+
+    fn discard_stale(&self) {
+        let state = self.0.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            if let Ok(mut guard) = state.session.lock() {
+                if guard.as_ref().is_some_and(|b| b.epoch != state.epoch.load(Ordering::SeqCst)) {
+                    *guard = None;
+                }
+            }
+        });
+    }
+}
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -43,6 +81,7 @@ impl StoreResponse {
 }
 
 struct Bridge {
+    epoch: u64,
     child: Child,
     input: ChildStdin,
     responses: Receiver<StoreResponse>,
@@ -56,7 +95,7 @@ impl Drop for Bridge {
 }
 
 impl Bridge {
-    fn start(app: &AppHandle) -> Result<Self, AppError> {
+    fn start(app: &AppHandle, epoch: u64) -> Result<Self, AppError> {
         let path = app.path().resource_dir()
             .map_err(|_| AppError::Misc("App Store helper directory unavailable".into()))?
             .join("appstore").join("iosbox-appstore.exe");
@@ -86,7 +125,7 @@ impl Bridge {
                 }
             }
         });
-        Ok(Self { child, input, responses })
+        Ok(Self { epoch, child, input, responses })
     }
 
     fn send(&mut self, req: Value) -> Result<StoreResponse, AppError> {
@@ -99,14 +138,28 @@ impl Bridge {
     }
 }
 
-async fn call(app: AppHandle, state: Arc<Mutex<Option<Bridge>>>, req: Value, start: bool) -> Result<StoreResponse, AppError> {
+async fn call(app: AppHandle, state: Arc<BridgeState>, epoch: u64, mut req: Value, mut start: bool) -> Result<StoreResponse, AppError> {
     tauri::async_runtime::spawn_blocking(move || {
-        let mut guard = state.lock().map_err(|_| AppError::Misc("App Store session unavailable".into()))?;
+        let mut guard = state.session.lock().map_err(|_| AppError::Misc("App Store session unavailable".into()))?;
+        if state.epoch.load(Ordering::SeqCst) != epoch { return Ok(StoreResponse::signed_out()); }
+        if guard.as_ref().is_some_and(|b| b.epoch != epoch) { *guard = None; }
+        if req.get("action").and_then(Value::as_str) == Some("status") {
+            let mut pending = state.pending.lock().map_err(|_| AppError::Misc("App Store session unavailable".into()))?;
+            if state.epoch.load(Ordering::SeqCst) != epoch { return Ok(StoreResponse::signed_out()); }
+            if let Some((email, password)) = pending.take() {
+                req = json!({"action":"login","email":email,"password":password});
+                start = true;
+            }
+        }
         if guard.is_none() {
             if !start { return Ok(StoreResponse::signed_out()); }
-            *guard = Some(Bridge::start(&app)?);
+            *guard = Some(Bridge::start(&app, epoch)?);
         }
         let result = guard.as_mut().ok_or(AppError::Misc("App Store session unavailable".into()))?.send(req);
+        if state.epoch.load(Ordering::SeqCst) != epoch {
+            *guard = None;
+            return Ok(StoreResponse::signed_out());
+        }
         if result.is_err() { *guard = None; }
         result
     }).await.map_err(|_| AppError::Misc("App Store request interrupted".into()))?
@@ -114,30 +167,33 @@ async fn call(app: AppHandle, state: Arc<Mutex<Option<Bridge>>>, req: Value, sta
 
 #[tauri::command]
 pub async fn appstore_status(app: AppHandle, state: State<'_, AppStoreBridgeState>) -> Result<StoreResponse, AppError> {
-    call(app, state.0.clone(), json!({"action":"status"}), false).await
+    let epoch = state.0.epoch.load(Ordering::SeqCst);
+    call(app, state.0.clone(), epoch, json!({"action":"status"}), false).await
 }
 
 #[tauri::command]
 pub async fn appstore_login(app: AppHandle, state: State<'_, AppStoreBridgeState>, email: String, password: String, code: String) -> Result<StoreResponse, AppError> {
-    if email.trim().is_empty() || email.len() > 320 || password.is_empty() || password.len() > 1024 || code.len() > 10 {
+    let epoch = state.0.epoch.load(Ordering::SeqCst);
+    if !code.is_empty() {
+        if code.len()!=6 || !code.bytes().all(|b| b.is_ascii_digit()) {
+            return Err(AppError::Misc("Invalid App Store verification code".into()));
+        }
+        return call(app, state.0.clone(), epoch, json!({"action":"verify","code":code}), false).await;
+    }
+    if email.trim().is_empty() || email.len() > 320 || password.is_empty() || password.len() > 1024 {
         return Err(AppError::Misc("Invalid App Store credentials input".into()));
     }
-    call(app, state.0.clone(), json!({"action":"login","email":email,"password":password,"code":code}), true).await
+    call(app, state.0.clone(), epoch, json!({"action":"login","email":email,"password":password}), true).await
 }
 
 #[tauri::command]
 pub async fn appstore_list(app: AppHandle, state: State<'_, AppStoreBridgeState>, page: u32) -> Result<StoreResponse, AppError> {
     if !(1..=200).contains(&page) { return Err(AppError::Misc("Invalid App Store page".into())); }
-    call(app, state.0.clone(), json!({"action":"list","page":page}), false).await
+    let epoch = state.0.epoch.load(Ordering::SeqCst);
+    call(app, state.0.clone(), epoch, json!({"action":"list","page":page}), false).await
 }
 
 #[tauri::command]
-pub async fn appstore_logout(state: State<'_, AppStoreBridgeState>) -> Result<(), AppError> {
-    let state = state.0.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let mut guard = state.lock().map_err(|_| AppError::Misc("App Store session unavailable".into()))?;
-        // Closing the child clears the in-memory credentials/cookies.
-        *guard = None;
-        Ok(())
-    }).await.map_err(|_| AppError::Misc("App Store logout interrupted".into()))?
+pub fn appstore_logout(state: State<'_, AppStoreBridgeState>) {
+    state.clear_primary();
 }

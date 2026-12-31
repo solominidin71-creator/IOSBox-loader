@@ -470,7 +470,7 @@ function App() {
         <AppIds />
       </Modal>
       <Modal isOpen={openModal === "purchase-history"} close={() => setOpenModal(null)}>
-        <PurchaseHistory device={selectedDevice} />
+        <PurchaseHistory device={selectedDevice} primaryEmail={loggedInAs} />
       </Modal>
       <Modal isOpen={openModal === "installed-apps"} close={() => setOpenModal(null)}>
         {selectedDevice && <InstalledApps key={selectedDevice.udid} device={selectedDevice} />}

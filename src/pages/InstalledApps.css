@@ -1,4 +1,4 @@
-.installed-apps { width: min(58rem, 76vw); color: var(--ink); }
+.installed-apps { width: min(68rem, 83vw); color: var(--ink); }
 .installed-apps-header, .installed-apps-toolbar { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
 .installed-apps-header h2 { margin: 0; font-size: 1.45rem; }
 .installed-apps-header p, .installed-apps-summary, .installed-apps-note { margin: .4rem 0 .75rem; color: var(--muted); font-size: .85rem; }
@@ -36,3 +36,7 @@
 .purchase-history-fields input { min-width: 0; width: 100%; }
 .purchase-history-account-row { display: flex; flex-wrap: wrap; gap: .55rem; align-items: center; }
 .purchase-history-account-row > div { flex: 1 1 14rem; min-width: 0; }
+
+.purchase-history-diagnostic { border: 1px solid var(--line); background: var(--subtle); border-radius: 12px; padding: .65rem .8rem; margin-block: .65rem; }
+.purchase-history-diagnostic p { margin: .25rem 0; overflow-wrap: anywhere; }
+.purchase-history-diagnostic code { user-select: text; -webkit-user-select: text; }

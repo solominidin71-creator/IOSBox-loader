@@ -2,6 +2,9 @@ package main
 
 import (
     "encoding/json"
+    "errors"
+    "strings"
+    storehttp "github.com/majd/ipatool/v2/pkg/http"
     "testing"
     "github.com/majd/ipatool/v2/pkg/appstore"
 )
@@ -21,4 +24,26 @@ func TestStatusWithoutLogin(t *testing.T) {
     var s session
     if response := s.handle(request{Action:"status"}); response.Status != "signed_out" { t.Fatal("unexpected status") }
     if response := s.handle(request{Action:"list",Page:1}); response.Status != "signed_out" { t.Fatal("unexpected list status") }
+}
+
+func TestSafeDiagnostic(t *testing.T) {
+    cases := []struct{ err error; want string }{
+        {errors.New("failed to initialize SAP action signer: private-data"), "sap_init"},
+        {errors.New("unknown private-data"), "login_failed"},
+        {&storehttp.UnexpectedResponseError{StatusCode:403, Snippet:"private-data"}, "apple_http_403"},
+    }
+    for _, tc := range cases {
+        if got := diagnostic(tc.err, "login_failed"); got != tc.want { t.Fatalf("unexpected diagnostic category: %s",got) }
+    }
+}
+func TestPendingStatusAndClearing(t *testing.T) {
+    s := session{pendingEmail:"test@example.invalid", pendingPassword:"test-only"}
+    reply := s.handle(request{Action:"status"})
+    if reply.Status != "two_factor" || reply.Email != s.pendingEmail { t.Fatal("missing confirmation status") }
+    data, _ := json.Marshal(reply)
+    if strings.Contains(string(data), "test-only") || reply.ErrorCode != "" { t.Fatal("unexpected response") }
+    s.reset()
+    if s.pendingPassword != "" || s.pendingEmail != "" { t.Fatal("pending credentials not cleared") }
+    s.lastError = "sap_init"
+    if s.handle(request{Action:"status"}).ErrorCode != "sap_init" { t.Fatal("missing diagnostic status") }
 }

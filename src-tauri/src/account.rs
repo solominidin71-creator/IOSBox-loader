@@ -28,6 +28,7 @@ use tracing::debug;
 
 use crate::{
     error::AppError,
+    appstore_bridge::AppStoreBridgeState,
     secure_storage::create_sideloading_storage,
     sideload::{SideloaderGuard, SideloaderMutex},
 };
@@ -41,10 +42,12 @@ pub async fn login_new(
     password: String,
     anisette_server: String,
     save_credentials: bool,
+    appstore_state: State<'_, AppStoreBridgeState>,
 ) -> Result<(), AppError> {
     let account = login(&handle, window, &email, &password, anisette_server).await?;
     let mut sideloader_guard = sideloader_state.lock().unwrap();
     *sideloader_guard = Some(account);
+    drop(sideloader_guard);
 
     if save_credentials {
         let pass_entry = Entry::new(crate::secure_storage::KEYRING_SERVICE, &email).map_err(|e| {
@@ -73,6 +76,7 @@ pub async fn login_new(
         }
         store.set("ids", Value::Array(existing_ids));
     }
+    appstore_state.queue_primary(email, password);
     Ok(())
 }
 
@@ -83,6 +87,7 @@ pub async fn login_stored(
     email: String,
     anisette_server: String,
     sideloader_state: State<'_, SideloaderMutex>,
+    appstore_state: State<'_, AppStoreBridgeState>,
 ) -> Result<(), AppError> {
     let pass_entry = Entry::new(crate::secure_storage::KEYRING_SERVICE, &email).map_err(|e| {
         AppError::KeyringWithMessage(
@@ -96,6 +101,8 @@ pub async fn login_stored(
     let account = login(&handle, window, &email, &password, anisette_server).await?;
     let mut sideloader_guard = sideloader_state.lock().unwrap();
     *sideloader_guard = Some(account);
+    drop(sideloader_guard);
+    appstore_state.queue_primary(email, password);
 
     Ok(())
 }
@@ -134,9 +141,10 @@ pub fn logged_in_as(sideloader_state: State<'_, SideloaderMutex>) -> Option<Stri
 }
 
 #[tauri::command]
-pub fn invalidate_account(sideloader_state: State<'_, SideloaderMutex>) {
+pub fn invalidate_account(sideloader_state: State<'_, SideloaderMutex>, appstore_state: State<'_, AppStoreBridgeState>) {
     let mut sideloader_guard = sideloader_state.lock().unwrap();
     *sideloader_guard = None;
+    appstore_state.clear_primary();
 }
 
 #[tauri::command]

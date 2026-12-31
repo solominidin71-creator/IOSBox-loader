@@ -11,6 +11,7 @@ import (
     "os"
     "strconv"
     "strings"
+    storehttp "github.com/majd/ipatool/v2/pkg/http"
 
     "github.com/majd/ipatool/v2/pkg/appstore"
     "github.com/majd/ipatool/v2/pkg/util/machine"
@@ -78,9 +79,14 @@ type response struct {
 type session struct {
     keys *memoryKeys
     store appstore.AppStore
+    pendingEmail string
+    pendingPassword string
+    lastError string
 }
 func (s *session) reset() {
     if s.keys != nil { s.keys.reset() }
+    s.pendingEmail, s.pendingPassword = "", ""
+    s.lastError = ""
     s.keys = &memoryKeys{items: make(map[string][]byte)}
     jar, _ := cookiejar.New(&cookiejar.Options{PublicSuffixList: publicsuffix.List})
     system := operatingsystem.New()
@@ -96,18 +102,37 @@ func (s *session) handle(req request) (out response) {
     defer func(){ if recover() != nil { out = response{Status:"error", ErrorCode:"engine_error"} } }()
     switch req.Action {
     case "status":
+        if s.pendingEmail != "" { return response{Status:"two_factor", Email:s.pendingEmail} }
+        if s.lastError != "" { return response{Status:"error", ErrorCode:s.lastError} }
         if s.store == nil { return response{Status:"signed_out"} }
         account, err := s.store.AccountInfo()
         if err != nil { return response{Status:"signed_out"} }
         return response{Status:"signed_in", Email:account.Account.Email}
-    case "login":
-        if len(req.Email) == 0 || len(req.Email) > 320 || len(req.Password) == 0 || len(req.Password) > 1024 || len(req.Code) > 10 {
+    case "login", "verify":
+        if req.Action == "verify" {
+            if s.pendingEmail == "" || s.pendingPassword == "" || len(req.Code) != 6 {
+                return response{Status:"error", ErrorCode:"verification_expired"}
+            }
+            req.Email, req.Password = s.pendingEmail, s.pendingPassword
+        } else {
+            s.reset()
+            req.Code = ""
+        }
+        if len(req.Email) == 0 || len(req.Email) > 320 || len(req.Password) == 0 || len(req.Password) > 1024 {
             return response{Status:"error", ErrorCode:"invalid_input"}
         }
-        if s.store == nil || req.Code == "" { s.reset() }
         result, err := s.store.Login(appstore.LoginInput{Email:req.Email, Password:req.Password, AuthCode:req.Code})
-        if errors.Is(err, appstore.ErrAuthCodeRequired) { return response{Status:"two_factor"} }
-        if err != nil { s.reset(); return response{Status:"error", ErrorCode:"login_failed"} }
+        if errors.Is(err, appstore.ErrAuthCodeRequired) {
+            s.pendingEmail, s.pendingPassword = req.Email, req.Password
+            return response{Status:"two_factor", Email:req.Email}
+        }
+        s.pendingEmail, s.pendingPassword = "", ""
+        if err != nil {
+            code := diagnostic(err, "login_failed")
+            s.reset()
+            s.lastError = code
+            return response{Status:"error", ErrorCode:code}
+        }
         return response{Status:"signed_in", Email:result.Account.Email}
     case "list":
         if s.store == nil { return response{Status:"signed_out"} }
@@ -115,7 +140,7 @@ func (s *session) handle(req request) (out response) {
         account, err := s.store.AccountInfo()
         if err != nil { return response{Status:"signed_out"} }
         result, err := s.store.OwnedApps(appstore.OwnedAppsInput{Account:account.Account, Page:req.Page, Limit:100})
-        if err != nil { return response{Status:"error", ErrorCode:"history_failed"} }
+        if err != nil { return response{Status:"error", ErrorCode:diagnostic(err,"history_failed")} }
         rows := make([]appRow, 0, len(result.Results))
         for _, app := range result.Results {
             if app.ID <= 0 || strings.TrimSpace(app.Name) == "" { continue }
@@ -132,6 +157,26 @@ func (s *session) handle(req request) (out response) {
         return response{Status:"signed_out"}
     default:
         return response{Status:"error", ErrorCode:"invalid_input"}
+    }
+}
+// Expose only fixed categories and numeric HTTP status; never raw upstream errors.
+func diagnostic(err error, fallback string) string {
+    message := strings.ToLower(err.Error())
+    var httpErr *storehttp.UnexpectedResponseError
+    if errors.As(err, &httpErr) && httpErr.StatusCode >= 100 && httpErr.StatusCode <= 599 {
+        return "apple_http_" + strconv.Itoa(httpErr.StatusCode)
+    }
+    switch {
+    case strings.Contains(message,"failed to initialize sap action signer"), strings.Contains(message,"sap action signer is not configured"), strings.Contains(message,"sap action signer factory returned nil"): return "sap_init"
+    case strings.Contains(message,"failed to get bag"): return "apple_bag"
+    case strings.Contains(message,"failed to get mac address"): return "machine_identity"
+    case strings.Contains(message,"account is disabled"): return "account_disabled"
+    case strings.Contains(message,"rate limited"), strings.Contains(message,"rate limited authentication"): return "apple_rate_limit"
+    case strings.Contains(message,"no usable authentication response"): return "apple_response"
+    case strings.Contains(message,"failed to sign apple action"): return "sap_sign"
+    case strings.Contains(message,"failed to get storefront header"): return "storefront_missing"
+    case strings.Contains(message,"failed to make round trip"), strings.Contains(message,"request failed"): return "network_request"
+    default: return fallback
     }
 }
 func main() {

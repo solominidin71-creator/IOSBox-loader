@@ -345,13 +345,16 @@
     "load_live": "Load history",
     "logout": "Sign out",
     "sign_in": "Sign in to App Store",
-    "session_notice": "Separate from signing. Credentials and session are held in memory only until sign-out or closing Loader. The first sign-in may take several minutes while the pinned ipatool engine prepares Apple components.",
+    "session_notice": "The main Apple ID sign-in connects this library automatically when first opened. App Store may request separate verification. Credentials and cookies are held only in memory; first sign-in may prepare Apple components.",
     "email": "Apple ID email",
     "password": "Password",
     "code": "Six-digit confirmation code",
     "verify": "Confirm code",
     "live_total": "Loaded {{loaded}} of {{total}} account apps",
     "more": "Load more",
-    "live_notice": "The library is returned by App Store. It may include other platforms; availability of downloads and data restore is not yet verified."
+    "live_notice": "The library is returned by App Store. It may include other platforms; availability of downloads and data restore is not yet verified.",
+    "connecting": "Connecting to App Store… the first attempt may take several minutes.",
+    "second_factor_notice": "Apple needs a separate App Store confirmation code. Enter the new code; do not reuse the code from signing.",
+    "diagnostic_label": "Diagnostic code"
   }
 }
