@@ -8,7 +8,7 @@
 .installed-apps-search input { width: 100%; min-width: 0; }
 .installed-apps-filter { display: flex; align-items: center; gap: .4rem; font-size: .85rem; color: var(--ink); }
 .installed-apps-filter input { accent-color: var(--blue); }
-.installed-apps-list { list-style: none; padding: 0; margin: .5rem 0; max-height: 48vh; overflow-y: auto; border: 1px solid var(--line); background: var(--surface); border-radius: 14px; }
+.installed-apps-list { list-style: none; padding: 0; margin: .5rem 0; max-height: none; overflow: visible; border: 1px solid var(--line); background: var(--surface); border-radius: 14px; }
 .installed-app-row { display: grid; grid-template-columns: 2.5rem minmax(0, 1fr) minmax(7rem, 27%); gap: .75rem; align-items: center; padding: .8rem; }
 .installed-app-row + .installed-app-row { border-top: 1px solid var(--line); }
 .installed-app-symbol { width: 2.5rem; height: 2.5rem; display: grid; place-items: center; border-radius: 11px; background: var(--soft); color: var(--blue); }
@@ -23,3 +23,7 @@
   .installed-app-row { grid-template-columns: 2.5rem minmax(0, 1fr); }
   .installed-app-meta { grid-column: 2; text-align: left; }
 }
+
+.purchase-history-help { border: 1px solid var(--line); background: var(--subtle); border-radius: 12px; padding: .8rem; margin-block: .7rem; font-size: .85rem; }
+.purchase-history-help summary { color: var(--blue); cursor: pointer; }
+.purchase-history-help code { display: block; color: var(--ink); background: var(--surface); padding: .5rem; border-radius: 7px; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; margin-block: .4rem; }

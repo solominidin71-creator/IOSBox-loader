@@ -22,13 +22,14 @@ import { AppIds } from "./pages/AppIds";
 import { Settings } from "./pages/Settings";
 import { Pairing } from "./pages/Pairing";
 import { InstalledApps } from "./pages/InstalledApps";
+import { PurchaseHistory } from "./pages/PurchaseHistory";
 import { getVersion } from "@tauri-apps/api/app";
 import logo from "./iosbox-loader.svg";
 import { GlassCard } from "./components/GlassCard";
 import { useTranslation } from "react-i18next";
 import { usePlatform } from "./PlatformContext";
 import { useStore } from "./StoreContext";
-import { FiDownload, FiSettings, FiList, FiRefreshCw, FiKey, FiLink, FiGrid, FiExternalLink, FiInfo, FiSmartphone } from "react-icons/fi";
+import { FiDownload, FiSettings, FiList, FiRefreshCw, FiKey, FiLink, FiGrid, FiExternalLink, FiInfo, FiSmartphone, FiBookOpen } from "react-icons/fi";
 
 function App() {
   const { t } = useTranslation();
@@ -39,7 +40,7 @@ function App() {
   const [loggedInAs, setLoggedInAs] = useState<string | null>(null);
   const [selectedDevice, setSelectedDevice] = useState<DeviceInfo | null>(null);
   const [openModal, setOpenModal] = useState<
-    null | "certificates" | "appids" | "pairing" | "installed-apps"
+    null | "certificates" | "appids" | "pairing" | "installed-apps" | "purchase-history"
   >(null);
   const [version, setVersion] = useState<string>("");
 
@@ -250,6 +251,9 @@ function App() {
           <section className="workspace-section">
             <p className="section-label">{t("app.section_management")}</p>
             <div className="workspace-list">
+              <button className="workspace-list-item" onClick={() => setOpenModal("purchase-history")}>
+                <span className="nav-label"><FiBookOpen aria-hidden="true" />{t("purchase_history.title")}</span>
+              </button>
               <button className="workspace-list-item" onClick={async () => {
                 if (!await ensureConnectedDevice()) return;
                 setOpenModal("installed-apps");
@@ -464,6 +468,9 @@ function App() {
       </Modal>
       <Modal isOpen={openModal === "appids"} close={() => setOpenModal(null)}>
         <AppIds />
+      </Modal>
+      <Modal isOpen={openModal === "purchase-history"} close={() => setOpenModal(null)}>
+        <PurchaseHistory device={selectedDevice} />
       </Modal>
       <Modal isOpen={openModal === "installed-apps"} close={() => setOpenModal(null)}>
         {selectedDevice && <InstalledApps key={selectedDevice.udid} device={selectedDevice} />}

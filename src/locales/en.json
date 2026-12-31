@@ -322,5 +322,20 @@
     "backup_unavailable": "Not backup eligible",
     "backup_unknown": "Backup eligibility unknown",
     "read_only": "This list reads app metadata only. Backup eligibility is reported by the device and does not guarantee that data can be restored. No app files are changed."
+  },
+  "purchase_history": {
+    "title": "App Store library",
+    "local_only": "Local import · App Store sign-in is separate from signing",
+    "import": "Import history",
+    "how": "How to export your library",
+    "instructions": "Use trusted ipatool 2.6.0, sign in through its interactive terminal, then export the listed command's JSON output to a .json file. Never put passwords or confirmation codes on the command line.",
+    "pages": "Repeat with page 2, 3, etc. as needed; import the resulting files together. No automatic sign-in or download yet.",
+    "helper": "Open official ipatool releases",
+    "loading": "Reading history…",
+    "import_error": "Could not import history. Select valid ipatool JSON history files (up to 20 files, 5 MB each).",
+    "compare": "Compare with device",
+    "missing_only": "Not installed only",
+    "not_installed": "Not installed",
+    "imported_notice": "These are imported records, not a verified live account session. Missing bundle IDs cannot be compared. Availability for download and restoration has not been checked."
   }
 }
