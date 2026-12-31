@@ -10,6 +10,7 @@ mod pairing;
 mod secure_storage;
 mod installed_apps;
 mod purchase_history;
+mod appstore_bridge;
 mod error;
 mod logging;
 mod operation;
@@ -24,6 +25,7 @@ use crate::{
     },
     installed_apps::list_installed_apps,
     purchase_history::import_purchase_history,
+    appstore_bridge::{AppStoreBridgeState, appstore_status, appstore_login, appstore_list, appstore_logout},
     pairing::{
         delete_stored_rppairing, export_pairing_cmd, has_stored_rppairing, installed_pairing_apps,
         place_pairing_cmd,
@@ -102,6 +104,7 @@ pub fn run() {
             }));
 
             app.manage(DeviceInfoMutex::new(None));
+            app.manage(AppStoreBridgeState::default());
             app.manage(SideloaderMutex::new(None));
             app.manage(PairingCancelToken::new(None));
             Ok(())
@@ -124,6 +127,10 @@ pub fn run() {
             installed_pairing_apps,
             list_installed_apps,
             import_purchase_history,
+            appstore_status,
+            appstore_login,
+            appstore_list,
+            appstore_logout,
             place_pairing_cmd,
             reset_anisette_state,
             export_pairing_cmd,

@@ -7,6 +7,11 @@
     }
   },
   "bundle": {
-    "createUpdaterArtifacts": false
+    "createUpdaterArtifacts": false,
+    "resources": {
+      "../LICENSE": "LICENSE",
+      "../.iosbox-helper/iosbox-appstore.exe": "appstore/iosbox-appstore.exe",
+      "../.iosbox-helper/LICENSE-ipatool": "appstore/LICENSE-ipatool"
+    }
   }
 }

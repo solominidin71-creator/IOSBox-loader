@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -16,9 +16,29 @@ type PurchasedApp = {
   kind: string | null;
 };
 
+type StoreReply = {
+  status: "signed_out" | "signed_in" | "two_factor" | "ok" | "error";
+  email?: string | null;
+  apps?: PurchasedApp[] | null;
+  page?: number | null;
+  total?: number | null;
+  count?: number | null;
+};
+const appKey = (app: PurchasedApp) => app.id ? "id:" + app.id : "bundle:" + app.bundleId;
+
 export function PurchaseHistory({ device }: { device: DeviceInfo | null }) {
   const { t } = useTranslation();
   const [apps, setApps] = useState<PurchasedApp[] | null>(null);
+  const [source, setSource] = useState<"import" | "live">("import");
+  const [account, setAccount] = useState<string | null>(null);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
+  const [twoFactor, setTwoFactor] = useState(false);
+  const [checking, setChecking] = useState(true);
+  const [page, setPage] = useState(0);
+  const [total, setTotal] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -31,6 +51,99 @@ export function PurchaseHistory({ device }: { device: DeviceInfo | null }) {
       value?.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())
     )), [apps, query, installed, onlyMissing]);
 
+  useEffect(() => {
+    let active = true;
+    invoke<StoreReply>("appstore_status").then(reply => {
+      if (active && reply.status === "signed_in") setAccount(reply.email || t("purchase_history.account_connected"));
+    }).catch(() => { if (active) setError(t("purchase_history.live_error")); })
+      .finally(() => { if (active) setChecking(false); });
+    return () => { active = false; };
+  }, [t]);
+
+  const fetchLive = async (target: number) => {
+    const reply = await invoke<StoreReply>("appstore_list", { page: target });
+    if (reply.status === "signed_out") {
+      setAccount(null);
+      setApps(null);
+      setHasMore(false);
+      throw new Error("signed out");
+    }
+    if (reply.status !== "ok") throw new Error("history failed");
+    const rows = reply.apps ?? [];
+    setSource("live");
+    setPage(reply.page ?? target);
+    setTotal(reply.total ?? rows.length);
+    setHasMore((reply.count ?? rows.length) > 0 && target * 100 < (reply.total ?? 0) && target < 200);
+    setApps(previous => {
+      const result = new Map<string, PurchasedApp>();
+      if (target > 1) for (const app of previous ?? []) result.set(appKey(app), app);
+      for (const app of rows) result.set(appKey(app), app);
+      return Array.from(result.values());
+    });
+    if (target === 1) {
+      setOnlyMissing(false);
+      setComparison(null);
+    }
+  };
+
+  const login = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      const reply = await invoke<StoreReply>("appstore_login", { email: email.trim(), password, code });
+      if (reply.status === "two_factor") {
+        setTwoFactor(true);
+        setCode("");
+        return;
+      }
+      setPassword("");
+      setCode("");
+      setTwoFactor(false);
+      if (reply.status !== "signed_in") {
+        setError(t("purchase_history.login_failed"));
+        return;
+      }
+      setAccount(reply.email || t("purchase_history.account_connected"));
+      setApps(null);
+      setSource("live");
+      setHasMore(false);
+      try { await fetchLive(1); } catch { setError(t("purchase_history.history_failed")); }
+    } catch {
+      setPassword("");
+      setCode("");
+      setTwoFactor(false);
+      setError(t("purchase_history.live_error"));
+    } finally { setBusy(false); }
+  };
+
+  const refreshLive = async (target: number) => {
+    setBusy(true);
+    setError("");
+    try { await fetchLive(target); }
+    catch { setError(t("purchase_history.history_failed")); }
+    finally { setBusy(false); }
+  };
+
+  const logout = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      await invoke("appstore_logout");
+      setAccount(null);
+      setApps(null);
+      setPage(0);
+      setTotal(0);
+      setHasMore(false);
+      setComparison(null);
+      setOnlyMissing(false);
+      setPassword("");
+      setCode("");
+      setTwoFactor(false);
+    } catch { setError(t("purchase_history.live_error")); }
+    finally { setBusy(false); }
+  };
+
   const load = async () => {
     setError("");
     setBusy(true);
@@ -39,6 +152,9 @@ export function PurchaseHistory({ device }: { device: DeviceInfo | null }) {
       if (!file) return;
       const result = await invoke<PurchasedApp[]>("import_purchase_history", { paths: Array.isArray(file) ? file : [file] });
       setApps(result);
+      setSource("import");
+      setHasMore(false);
+      setComparison(null);
       setOnlyMissing(false);
     } catch { setError(t("purchase_history.import_error")); }
     finally { setBusy(false); }
@@ -61,11 +177,33 @@ export function PurchaseHistory({ device }: { device: DeviceInfo | null }) {
     <header className="installed-apps-header">
       <div>
         <h2>{t("purchase_history.title")}</h2>
-        <p>{t("purchase_history.local_only")}</p>
+        <p>{t("purchase_history.live_subtitle")}</p>
       </div>
       <button disabled={busy} onClick={load}><FiUpload aria-hidden="true"/> {t("purchase_history.import")}</button>
     </header>
-    <details className="purchase-history-help" open={apps === null ? true : undefined}>
+    <div className="purchase-history-account">
+      {account ? <div className="purchase-history-account-row">
+        <div><strong>{t("purchase_history.account_connected")}</strong><p>{account}</p></div>
+        <button type="button" disabled={busy || checking} onClick={() => refreshLive(1)}>{t("purchase_history.load_live")}</button>
+        <button type="button" disabled={busy || checking} onClick={logout}>{t("purchase_history.logout")}</button>
+      </div> : <form onSubmit={login} autoComplete="off">
+        <h3>{t("purchase_history.sign_in")}</h3>
+        <p>{t("purchase_history.session_notice")}</p>
+        <div className="purchase-history-fields">
+          <label>{t("purchase_history.email")}<input type="text" required maxLength={320} autoComplete="off" disabled={busy || twoFactor || checking}
+            value={email} onChange={event => setEmail(event.target.value)} /></label>
+          <label>{t("purchase_history.password")}<input type="password" required maxLength={1024} autoComplete="off" disabled={busy || twoFactor || checking}
+            value={password} onChange={event => setPassword(event.target.value)} /></label>
+          {twoFactor && <label>{t("purchase_history.code")}<input type="text" required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} disabled={busy}
+            value={code} onChange={event => setCode(event.target.value.replace(/\D/g, "").slice(0,6))} /></label>}
+        </div>
+        <div className="purchase-history-account-row">
+          <button type="submit" disabled={busy || checking}>{t(twoFactor ? "purchase_history.verify" : "purchase_history.sign_in")}</button>
+          {twoFactor && <button type="button" disabled={busy} onClick={logout}>{t("common.cancel")}</button>}
+        </div>
+      </form>}
+    </div>
+    <details className="purchase-history-help">
       <summary>{t("purchase_history.how")}</summary>
       <p>{t("purchase_history.instructions")}</p>
       <code>ipatool auth login</code>
@@ -87,10 +225,12 @@ export function PurchaseHistory({ device }: { device: DeviceInfo | null }) {
         <button disabled={!device || busy} onClick={compare}><FiRefreshCw aria-hidden="true"/> {t("purchase_history.compare")}</button>
         {installed && <label className="installed-apps-filter"><input type="checkbox" checked={onlyMissing} onChange={e => setOnlyMissing(e.target.checked)}/>{t("purchase_history.missing_only")}</label>}
       </div>
-      <p role="status" className="installed-apps-summary">{t("installed_apps.count", { shown: filtered.length, total: apps.length })}</p>
+      <p role="status" className="installed-apps-summary">{t("installed_apps.count", { shown: filtered.length, total: apps.length })}
+        {source === "live" && " · " + t("purchase_history.live_total", { loaded: apps.length, total })}
+      </p>
       {filtered.length === 0 && <p>{t("installed_apps.empty")}</p>}
       <ul className="installed-apps-list" aria-label={t("purchase_history.title")}>
-        {filtered.map(app => <li key={app.id ? "id:" + app.id : "bundle:" + app.bundleId} className="installed-app-row">
+        {filtered.map(app => <li key={appKey(app)} className="installed-app-row">
           <span className="installed-app-symbol"><FiBookOpen aria-hidden="true"/></span>
           <div className="installed-app-info">
             <strong>{app.name}</strong>
@@ -104,7 +244,8 @@ export function PurchaseHistory({ device }: { device: DeviceInfo | null }) {
           </div>
         </li>)}
       </ul>
-      <p className="installed-apps-note">{t("purchase_history.imported_notice")}</p>
+      {source === "live" && hasMore && <button type="button" disabled={busy} onClick={() => refreshLive(page + 1)}>{t("purchase_history.more")}</button>}
+      <p className="installed-apps-note">{t(source === "live" ? "purchase_history.live_notice" : "purchase_history.imported_notice")}</p>
     </>}
   </section>;
 }
