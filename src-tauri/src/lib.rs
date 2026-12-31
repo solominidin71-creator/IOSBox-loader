@@ -23,7 +23,7 @@ use crate::{
     device::{
         DeviceInfoMutex, PairingCancelToken, cancel_pairing, is_device_connected, list_devices, set_selected_device,
     },
-    installed_apps::list_installed_apps,
+    installed_apps::{list_installed_apps, get_installed_app_icons, export_app_documents},
     purchase_history::import_purchase_history,
     appstore_bridge::{AppStoreBridgeState, appstore_download, appstore_status, appstore_login, appstore_list, appstore_logout},
     pairing::{
@@ -126,6 +126,8 @@ pub fn run() {
             delete_app_id,
             installed_pairing_apps,
             list_installed_apps,
+            get_installed_app_icons,
+            export_app_documents,
             import_purchase_history,
             appstore_download,
             appstore_status,

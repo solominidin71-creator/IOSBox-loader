@@ -57,3 +57,34 @@
 .store-job-failed { color:#e35e5e; }
 .store-install-choice button { margin:.25rem; }
 @media(max-width:700px) { .purchase-history .installed-app-row { grid-template-columns:3.25rem minmax(0,1fr); } .purchase-history .installed-app-meta { grid-column:2; text-align:left; } .store-row-actions { justify-content:flex-start; } }
+
+/* Full-width library pages; cards flow independently from the dashboard. */
+.library-page .installed-apps { width:100%; min-width:0; }
+.library-page .installed-apps-header { flex-wrap:wrap; gap:.75rem; }
+.store-app-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.8rem; list-style:none; padding:0; margin:.6rem 0 1rem; }
+.store-app-card { min-width:0; display:flex; flex-direction:column; gap:.65rem; background:var(--surface); border:1px solid var(--line); border-radius:15px; padding:.85rem; }
+.store-card-main { display:flex; align-items:flex-start; gap:.65rem; min-width:0; }
+.store-card-main .store-app-icon { flex-shrink:0; width:3.1rem; height:3.1rem; }
+.store-card-main .installed-app-info { flex:1; min-width:0; }
+.store-card-main strong { font-size:.94rem; line-height:1.35; overflow-wrap:anywhere; }
+.store-card-meta { display:flex; flex-wrap:wrap; gap:.25rem .65rem; color:var(--muted); font-size:.75rem; overflow-wrap:anywhere; }
+.store-card-details { font-size:.75rem; color:var(--muted); min-width:0; margin-top:auto; }
+.store-card-details summary { cursor:pointer; color:var(--blue); }
+.store-card-details span { display:block; overflow-wrap:anywhere; margin-top:.3rem; }
+.store-app-card .store-row-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.4rem; margin-top:.15rem; }
+.store-app-card .store-row-actions button { min-width:0; min-height:2.4rem; font-size:.78rem; padding:.45rem .3rem; line-height:1.25; white-space:normal; overflow-wrap:anywhere; }
+.store-app-card .store-row-actions button svg { flex-shrink:0; }
+.store-downloads .store-download-title { padding-bottom:.7rem; margin-bottom:0; min-height:2.5rem; }
+.store-download-row { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.5rem .75rem; padding:.65rem 0; align-items:center; }
+.store-job-name,.store-job-state { min-width:0; overflow-wrap:anywhere; }
+.store-job-state { text-align:right; }
+.store-download-row button { grid-column:2; justify-self:end; }
+.store-downloads .store-download-title button { flex-shrink:0; margin:0; }
+@media(min-width:1480px) { .store-app-grid { grid-template-columns:repeat(4,minmax(0,1fr)); } }
+@media(min-width:761px) and (max-width:1090px) { .store-app-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:760px) { .store-app-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:480px) { .store-app-grid { grid-template-columns:1fr; } }
+
+.documents-export-message { border:1px solid var(--line); background:var(--surface); padding:.75rem; border-radius:12px; overflow-wrap:anywhere; user-select:text; }
+
+.store-app-card .store-row-actions button:only-child { grid-column:1/-1; }

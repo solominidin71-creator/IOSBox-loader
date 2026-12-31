@@ -73,7 +73,11 @@ jobs:
         run: bun run tauri build --config src-tauri/ci.conf.json --bundles nsis -- --locked
       - name: Test local purchase history parser
         working-directory: src-tauri
-        run: cargo test --release --locked --lib purchase_history::tests
+        run: |
+          cargo test --release --locked --lib purchase_history::tests
+          if ($LASTEXITCODE -ne 0) { throw 'Purchase history tests failed' }
+          cargo test --release --locked --lib installed_apps::tests
+          if ($LASTEXITCODE -ne 0) { throw 'Installed apps tests failed' }
       - name: Verify installer exists and lockfiles are unchanged
         shell: pwsh
         run: |
@@ -85,10 +89,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Build changed dependency lockfiles' }
       # Upload only for the approved test build. Later pushes still validate packaging.
       - name: Save test installer for one day
-        if: github.event_name == 'push' && github.event.before == '55e2967a3f29cd0b5727cfb269dabeb69d5646f1' && github.run_attempt == 1
+        if: github.event_name == 'push' && github.event.before == 'a5e44c4678b229fd57d762a4a66ee186e9210bd3' && github.run_attempt == 1
         uses: actions/upload-artifact@v4
         with:
-          name: iOSBox-Loader-Windows-download-test
+          name: iOSBox-Loader-Windows-library-pages-test
           path: src-tauri/target/release/bundle/nsis/*.exe
           if-no-files-found: error
           retention-days: 1

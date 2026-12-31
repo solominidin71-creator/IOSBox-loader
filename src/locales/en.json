@@ -52,7 +52,11 @@
     "theme_light": "Light",
     "theme_dark": "Dark",
     "about": "About",
-    "open_link_failed": "Unable to open link"
+    "open_link_failed": "Unable to open link",
+    "home": "Home",
+    "section_applications": "Applications",
+    "purchase_history_description": "Apple ID history and IPA downloads",
+    "installed_apps_description": "Apps and data on your iPhone"
   },
   "apple_id": {
     "title": "Apple ID",
@@ -321,7 +325,12 @@
     "backup_eligible": "Backup eligible",
     "backup_unavailable": "Not backup eligible",
     "backup_unknown": "Backup eligibility unknown",
-    "read_only": "This list reads app metadata only. Backup eligibility is reported by the device and does not guarantee that data can be restored. No app files are changed."
+    "read_only": "This list reads app metadata only. Backup eligibility is reported by the device and does not guarantee that data can be restored. No app files are changed.",
+    "export_documents": "Save documents",
+    "export_notice": "Exports only accessible app documents (up to 2 GB). This is not a full app backup; exported files may contain personal data.",
+    "export_done": "Saved {{files}} files. Folder: {{folder}}",
+    "export_failed": "Could not export documents. The app might not permit access, the device may be disconnected, or the export limit may have been exceeded.",
+    "export_running": "Copying accessible documents. Keep your iPhone connected."
   },
   "purchase_history": {
     "title": "App Store library",
@@ -364,7 +373,7 @@
     "job_running": "Downloading",
     "job_done": "Downloaded",
     "job_failed": "Failed",
-    "keep_open": "Keep this window open until downloads finish. IPA files may contain account metadata; do not share them.",
+    "keep_open": "Keep Loader running until downloads finish. You can switch sections. IPA files may contain account metadata; do not share them.",
     "download_error": "Failed to prepare download.",
     "on_iphone": "On iPhone",
     "download": "Download",

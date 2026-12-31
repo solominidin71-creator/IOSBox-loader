@@ -179,6 +179,7 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive }: { devic
 
   const enqueue = async (app: PurchasedApp) => {
     if (!app.id || !account || source !== "live" || !mobileApp(app)) return;
+    onQueueActive(true);
     setChoosing(true);
     try {
       const path = await save({defaultPath:"app-"+app.id+".ipa",filters:[{name:"IPA",extensions:["ipa"]}]});
@@ -289,7 +290,7 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive }: { devic
     {queue.length > 0 && <section className="store-downloads" aria-label={t("purchase_history.download_queue")}>
       <div className="store-download-title"><strong>{t("purchase_history.download_queue")}</strong><button disabled={queueActive} onClick={() => setQueue([])}>{t("purchase_history.clear_queue")}</button></div>
       {queue.map((job,index) => <div className="store-download-row" key={job.path+index}>
-        <span>{job.name}</span><span className={"store-job-"+job.status}>{t("purchase_history.job_"+job.status)}{job.error ? " · "+job.error : ""}</span>
+        <span className="store-job-name">{job.name}</span><span className={"store-job-state store-job-"+job.status}>{t("purchase_history.job_"+job.status)}{job.error ? " · "+job.error : ""}</span>
         {job.status === "queued" && <button onClick={() => setQueue(previous => previous.filter(item => item !== job))}>{t("common.cancel")}</button>}
       </div>)}
       {queueActive && <p>{t("purchase_history.keep_open")}</p>}
@@ -326,24 +327,25 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive }: { devic
         {source === "live" && " · " + t("purchase_history.live_total", { loaded: apps.length, total })}
       </p>
       {filtered.length === 0 && <p>{t("installed_apps.empty")}</p>}
-      <ul className="installed-apps-list" aria-label={t("purchase_history.title")}>
-        {filtered.map(app => <li key={appKey(app)} className="installed-app-row">
+      <ul className="store-app-grid" aria-label={t("purchase_history.title")}>
+        {filtered.map(app => <li key={appKey(app)} className="store-app-card">
+          <div className="store-card-main">
           <AppIcon key={app.iconUrl ?? ""} app={app}/>
           <div className="installed-app-info">
             <strong>{app.name}</strong>
             {app.artist && <span>{app.artist}</span>}
-            <span className="installed-app-bundle">{[app.bundleId, app.id ? "App Store ID: " + app.id : null].filter(Boolean).join(" · ")}</span>
             {app.version && <span>{t("version")} {app.version}</span>}
-          </div>
-          <div className="installed-app-meta">
+          </div></div>
+          <div className="store-card-meta">
             {app.kind && <span>{app.kind}</span>}
             {app.purchaseDate && <span>{app.purchaseDate.slice(0, 10)}</span>}
             {installed && <span>{t(!app.bundleId ? "installed_apps.status_unknown" : installed.has(app.bundleId) ? "installed_apps.installed" : "purchase_history.not_installed")}</span>}
+          </div>
+          <details className="store-card-details"><summary>{t("common.more_details")}</summary><span className="installed-app-bundle">{[app.bundleId, app.id ? "App Store ID: " + app.id : null].filter(Boolean).join(" · ")}</span></details>
             {source === "live" && app.id && /^\d+$/.test(app.id) && <div className="store-row-actions">
               <button onClick={() => setInstallChoice(app)}><FiSmartphone aria-hidden="true"/>{t("purchase_history.on_iphone")}</button>
               {mobileApp(app) && <button disabled={!account || busy || checking || choosing || queue.some(job => job.id === app.id && (job.status === "queued" || job.status === "running"))} onClick={() => enqueue(app)}><FiDownload aria-hidden="true"/>{t("purchase_history.download")}</button>}
             </div>}
-          </div>
         </li>)}
       </ul>
       {source === "live" && hasMore && <button type="button" disabled={busy || queueActive} onClick={() => refreshLive(page + 1)}>{t("purchase_history.more")}</button>}
