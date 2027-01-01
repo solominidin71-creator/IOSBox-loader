@@ -499,7 +499,7 @@
     "alfa": "Alfa",
     "other": "Other",
     "title": "App reference directory",
-    "notice": "App Store ID directory. These entries are not in the loaded history. Select Check versions to ask Apple about access. Reference names do not verify the publisher.",
+    "notice": "Reference aliases do not verify publishers. Availability is checked with Apple for the current account.",
     "more": "Show more",
     "matched": "Found in history",
     "alias": "Reference name: {{name}}",
@@ -531,6 +531,20 @@
     "no_store_id": "The iPhone did not report an App Store ID; checking by name is unreliable.",
     "access_verified": "Apple returned available versions",
     "access_unverified": "Checking access for the current Apple ID",
-    "license_required": "Apple did not confirm a license for this app on the current account."
+    "license_required": "Apple did not confirm a license for this app on the current account.",
+    "auto_title": "Automatic availability check",
+    "auto_progress": "Checked {{checked}} of {{total}} · found {{available}}",
+    "pause": "Pause",
+    "resume": "Resume checking",
+    "scan_all": "Check entire directory",
+    "retry_unknown": "Retry unknown results",
+    "scan_stopped": "Checking paused: Apple or the connection returned an error. Resume later.",
+    "available_title": "Available through Apple",
+    "denied": "License not confirmed",
+    "unknown": "Availability unknown",
+    "pending": "Not checked yet",
+    "available_only": "Available only",
+    "unavailable_title": "No versions available for this Apple ID",
+    "select_collection": "Choose a collection to check automatically"
   }
 }

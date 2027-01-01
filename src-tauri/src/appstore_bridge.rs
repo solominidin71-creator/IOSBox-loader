@@ -88,12 +88,13 @@ pub struct StoreResponse {
     minimum_os: Option<String>,
     bundle_id: Option<String>,
     actual_version: Option<String>,
+    icon_url: Option<String>,
 }
 
 impl StoreResponse {
     fn signed_out() -> Self {
         Self { bridge:true, status:"signed_out".into(), email:None, country:None, error_code:None,
-            apps:None, page:None, total:None, count:None, versions:None, version:None, minimum_os:None, bundle_id:None, actual_version:None }
+            apps:None, page:None, total:None, count:None, versions:None, version:None, minimum_os:None, bundle_id:None, actual_version:None, icon_url:None }
     }
 }
 
@@ -230,6 +231,46 @@ pub async fn appstore_download(app: AppHandle, state: State<'_, AppStoreBridgeSt
 
 fn valid_version_id(id: &str) -> bool {
     id.parse::<u64>().ok().is_some_and(|n| n > 0 && n.to_string() == id)
+}
+
+// Public metadata is independent of the authenticated helper and cannot block version checks.
+// It sends only a bounded set of public App Store IDs and the storefront code.
+#[tauri::command]
+pub async fn appstore_catalog_artwork(ids: Vec<String>, country: String) -> Result<std::collections::HashMap<String,String>, AppError> {
+    use std::collections::{HashMap, HashSet};
+    if ids.is_empty() || ids.len()>100 || ids.iter().any(|id|!valid_version_id(id)) ||
+        country.len()!=2 || !country.bytes().all(|b|b.is_ascii_alphabetic()) {
+        return Err(AppError::Misc("Invalid catalog lookup".into()));
+    }
+    let allowed: HashSet<_> = ids.iter().cloned().collect();
+    let mut url = reqwest::Url::parse("https://itunes.apple.com/lookup")
+        .map_err(|_| AppError::Misc("Catalog unavailable".into()))?;
+    url.query_pairs_mut().append_pair("id",&ids.join(",")).append_pair("country",&country.to_ascii_lowercase()).append_pair("entity","software");
+    let unavailable = || AppError::Misc("Catalog unavailable".into());
+    let client = reqwest::Client::builder().timeout(Duration::from_secs(12))
+        .redirect(reqwest::redirect::Policy::none()).build().map_err(|_|unavailable())?;
+    let mut response = client.get(url).send().await.map_err(|_|unavailable())?;
+    if !response.status().is_success() { return Err(unavailable()); }
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|_|unavailable())? {
+        if body.len()+chunk.len()>4*1024*1024 { return Err(unavailable()); }
+        body.extend_from_slice(&chunk);
+    }
+    let parsed: Value = serde_json::from_slice(&body).map_err(|_|unavailable())?;
+    let mut result = HashMap::new();
+    if let Some(items)=parsed.get("results").and_then(Value::as_array) {
+        for item in items {
+            let Some(id)=item.get("trackId").and_then(Value::as_u64).map(|id|id.to_string()) else {continue};
+            if !allowed.contains(&id) {continue}
+            let Some(raw)=item.get("artworkUrl100").and_then(Value::as_str) else {continue};
+            let Ok(icon)=reqwest::Url::parse(raw) else {continue};
+            if icon.scheme()=="https" && icon.username().is_empty() && icon.password().is_none() && icon.port().is_none()
+                && icon.host_str().is_some_and(|host|host.ends_with(".mzstatic.com")) {
+                result.insert(id,raw.to_owned());
+            }
+        }
+    }
+    Ok(result)
 }
 
 #[tauri::command]

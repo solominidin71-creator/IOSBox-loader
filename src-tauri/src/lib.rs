@@ -145,6 +145,7 @@ pub fn run() {
             import_purchase_history,
             appstore_download,
             appstore_bridge::appstore_versions,
+            appstore_bridge::appstore_catalog_artwork,
             appstore_bridge::appstore_install_version,
             appstore_bridge::appstore_version_metadata,
             appstore_status,

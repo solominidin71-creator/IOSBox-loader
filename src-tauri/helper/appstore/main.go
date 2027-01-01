@@ -99,6 +99,7 @@ type response struct {
     MinimumOS string `json:"minimumOs,omitempty"`
     BundleID string `json:"bundleId,omitempty"`
     ActualVersion string `json:"actualVersion,omitempty"`
+    IconURL string `json:"iconUrl,omitempty"`
 }
 type session struct {
     keys *memoryKeys
@@ -325,7 +326,8 @@ func (s *session) getVersions(req request) response {
         if len(rows)==0 { return fail("versions_failed") }
         if _, inHistory:=s.owned[id]; !inHistory { s.verified[id]=app }
         s.versions[id] = versions
-        return response{Status:"ok",Versions:rows}
+        icon:=safeArtwork(out.ArtworkURL)
+        return response{Status:"ok",Versions:rows,IconURL:icon}
     }
     meta, ok := s.versions[id][req.VersionID]
     if !validVersionID(req.VersionID) || !ok { return fail("version_not_listed") }

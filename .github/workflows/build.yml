@@ -8,6 +8,7 @@ on:
       - iosbox/backup-catalog-fix
       - iosbox/complete-purchase-library
       - iosbox/reference-access-check
+      - iosbox/automatic-catalog-scan
     paths:
       - '.github/workflows/build.yml'
       - 'src/**'
@@ -28,7 +29,7 @@ concurrency:
 
 jobs:
   baseline:
-    if: github.ref == 'refs/heads/iosbox/development' || github.ref == 'refs/heads/iosbox/backup-updater' || github.ref == 'refs/heads/iosbox/backup-catalog-fix' || github.ref == 'refs/heads/iosbox/complete-purchase-library' || github.ref == 'refs/heads/iosbox/reference-access-check'
+    if: github.ref == 'refs/heads/iosbox/development' || github.ref == 'refs/heads/iosbox/backup-updater' || github.ref == 'refs/heads/iosbox/backup-catalog-fix' || github.ref == 'refs/heads/iosbox/complete-purchase-library' || github.ref == 'refs/heads/iosbox/reference-access-check' || github.ref == 'refs/heads/iosbox/automatic-catalog-scan'
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -62,6 +63,15 @@ jobs:
           if ([regex]::Matches($source, $pattern).Count -ne 1) { throw "Pinned purchase history limit changed" }
           $source = [regex]::Replace($source, $pattern, '${1}20000')
           [System.IO.File]::WriteAllText((Resolve-Path $historySource).Path, $source)
+          # Expose only artwork metadata already returned by Apple's version request.
+          $versionSource = ".ipatool-src/pkg/appstore/appstore_list_versions.go"
+          $source = Get-Content -Raw $versionSource
+          $field = 'LatestExternalVersionID    string'
+          $result = 'LatestExternalVersionID:    fmt.Sprintf("%v", latestExternalVersionID),'
+          if ([regex]::Matches($source, [regex]::Escape($field)).Count -ne 1 -or [regex]::Matches($source, [regex]::Escape($result)).Count -ne 1) { throw "Pinned versions response changed" }
+          $source = $source.Replace($field, ($field + [Environment]::NewLine + "ArtworkURL string"))
+          $source = $source.Replace($result, ($result + [Environment]::NewLine + "ArtworkURL: item.ArtworkURL,"))
+          [System.IO.File]::WriteAllText((Resolve-Path $versionSource).Path, $source)
           Copy-Item .ipatool-src/LICENSE .iosbox-helper/LICENSE-ipatool
           $out = Join-Path (Get-Location) '.iosbox-helper/iosbox-appstore.exe'
           Push-Location .ipatool-src
