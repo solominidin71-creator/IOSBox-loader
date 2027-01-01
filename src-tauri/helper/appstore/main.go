@@ -157,9 +157,10 @@ func (s *session) handle(req request) (out response) {
             return response{Status:"error", ErrorCode:"invalid_input"}
         }
         result, err := s.store.Login(appstore.LoginInput{Email:req.Email, Password:req.Password, AuthCode:req.Code})
-        // One bounded retry for an unusable initial response, never for 2FA or rate limits.
+        // The pinned engine already retries HTTP 204/429/5xx and honors Retry-After.
+        // Retry only an otherwise unusable initial response once, after a longer pause.
         if retryInitialLogin(req, err) {
-            time.Sleep(2*time.Second)
+            time.Sleep(10*time.Second)
             s.reset()
             result, err = s.store.Login(appstore.LoginInput{Email:req.Email, Password:req.Password})
         }

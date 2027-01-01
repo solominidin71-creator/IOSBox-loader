@@ -31,6 +31,7 @@ func TestSafeDiagnostic(t *testing.T) {
         {errors.New("failed to initialize SAP action signer: private-data"), "sap_init"},
         {errors.New("unknown private-data"), "login_failed"},
         {&storehttp.UnexpectedResponseError{StatusCode:403, Snippet:"private-data"}, "apple_http_403"},
+        {&storehttp.UnexpectedResponseError{StatusCode:204, Snippet:"private-data"}, "apple_http_204"},
     }
     for _, tc := range cases {
         if got := diagnostic(tc.err, "login_failed"); got != tc.want { t.Fatalf("unexpected diagnostic category: %s",got) }
@@ -68,7 +69,7 @@ func TestRetryInitialLogin(t *testing.T) {
     for _, action := range []string{"verify","status"} {
         if retryInitialLogin(request{Action:action}, transient) { t.Fatal("unexpected retry for action "+action) }
     }
-    for _, err := range []error{nil, appstore.ErrAuthCodeRequired, errors.New("account is disabled"), errors.New("rate limited authentication"), errors.New("invalid password"), &storehttp.UnexpectedResponseError{StatusCode:429}} {
+    for _, err := range []error{nil, appstore.ErrAuthCodeRequired, errors.New("account is disabled"), errors.New("rate limited authentication"), errors.New("invalid password"), &storehttp.UnexpectedResponseError{StatusCode:429}, &storehttp.UnexpectedResponseError{StatusCode:204}, &storehttp.UnexpectedResponseError{StatusCode:403}, &storehttp.UnexpectedResponseError{StatusCode:503}} {
         if retryInitialLogin(request{Action:"login"}, err) { t.Fatal("unexpected retry for error") }
     }
     if retryInitialLogin(request{Action:"login", Code:"123456"}, transient) { t.Fatal("verification code must not be retried") }

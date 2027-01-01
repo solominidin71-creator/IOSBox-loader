@@ -390,6 +390,8 @@
     "auth_connected": "App Store connected",
     "auth_verify": "App Store verification required",
     "auth_required": "App Store sign-in required",
+    "apple_http_204": "App Store returned an empty response (HTTP 204). The response did not contain sign-in data. Wait a few minutes before trying again.",
+    "apple_rate_limit": "Apple limited the request rate. Wait before signing in again.",
     "apple_response": "App Store did not return a usable response. Wait a moment before trying again.",
     "device_connected": "Device connected",
     "device_disconnected": "Device disconnected",

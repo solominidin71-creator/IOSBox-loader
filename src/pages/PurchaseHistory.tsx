@@ -52,6 +52,7 @@ function AppIcon({ app }: { app: PurchasedApp }) {
     <img src={app.iconUrl} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} /> :
     <FiBookOpen aria-hidden="true"/>}</span>;
 }
+const loginErrorKey=(code?:string|null)=>code==="apple_http_204"?"purchase_history.apple_http_204":code==="apple_http_429"||code==="apple_rate_limit"?"purchase_history.apple_rate_limit":code==="apple_response"?"purchase_history.apple_response":"purchase_history.login_failed";
 export type StoreAuthState = "connecting" | "connected" | "verify" | "required";
 export type DeviceConnectionStatus = "checking"|"connected"|"disconnected"|"unknown"|"unselected";
 export function PurchaseHistory({ device, deviceConnection, primaryEmail, onQueueActive, onAuthState, visible, onNotice }: { visible:boolean; device: DeviceInfo | null; deviceConnection:DeviceConnectionStatus; primaryEmail: string | null; onQueueActive: (active: boolean) => void; onAuthState: (value: {accountKey:string;status:StoreAuthState}) => void; onNotice: (kind:"success"|"warning"|"info",title:string,detail?:string)=>void }) {
@@ -172,7 +173,7 @@ export function PurchaseHistory({ device, deviceConnection, primaryEmail, onQueu
         setTwoFactor(true);
       } else if (reply.status === "error") {
         setDiagnostic(reply.errorCode ?? "login_failed");
-        setError(t(reply.errorCode==="apple_response"?"purchase_history.apple_response":"purchase_history.login_failed"));
+        setError(t(loginErrorKey(reply.errorCode)));
       }
     }).catch(() => { if (active) { setDiagnostic("bridge_unavailable"); setError(t("purchase_history.live_error")); } })
       .finally(() => { if (active) setChecking(false); });
@@ -197,7 +198,7 @@ export function PurchaseHistory({ device, deviceConnection, primaryEmail, onQueu
       setTwoFactor(false);
       if (reply.status !== "signed_in") {
         setDiagnostic(reply.errorCode ?? "login_failed");
-        setError(t(reply.errorCode==="apple_response"?"purchase_history.apple_response":"purchase_history.login_failed"));
+        setError(t(loginErrorKey(reply.errorCode)));
         return;
       }
       setAccount(reply.email || t("purchase_history.account_connected"));
