@@ -117,10 +117,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Build changed dependency lockfiles' }
       # Upload only for the approved test build. Later pushes still validate packaging.
       - name: Save test installer for one day
-        if: github.event_name == 'push' && github.ref == 'refs/heads/iosbox/automatic-catalog-scan' && github.event.before == '93065a9b05ba3410e4b42fa71b857ac94a0ffa99' && github.run_attempt == 1
+        if: github.event_name == 'push' && github.ref == 'refs/heads/iosbox/automatic-catalog-scan' && github.event.before == '77e3454df9510fbcddd808220a420077521cd83b' && github.run_attempt == 1
         uses: actions/upload-artifact@v4
         with:
-          name: iOSBox-Loader-Windows-catalog-polish-test
+          name: iOSBox-Loader-Windows-notifications-catalog-test
           path: src-tauri/target/release/bundle/nsis/*.exe
           if-no-files-found: error
           retention-days: 1
