@@ -1,40 +1,38 @@
+import { invoke } from "@tauri-apps/api/core";
 import { check } from "@tauri-apps/plugin-updater";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { toast } from "sonner";
 import i18n from "./i18next";
 
-export async function checkForUpdates() {
-  const update = await check();
-  if (update) {
-    if (
-      !(await ask(
-        i18n.t("update.new_version_available", { version: update.version })
-      ))
-    )
+let checking = false;
+export async function checkForUpdates(manual = false, blocked: () => boolean = () => true) {
+  if (checking) return;
+  checking = true;
+  try {
+    if (!await invoke<boolean>("iosbox_updater_available")) {
+      if (manual) toast.info(i18n.t("update.not_configured"));
       return;
-
-    let promise = update.downloadAndInstall((event) => {
-      switch (event.event) {
-        case "Started":
-          console.log("Started download");
-          break;
-        case "Progress":
-          break;
-        case "Finished":
-          console.log("Download finished");
-          break;
-      }
-    });
-
-    promise.then(async () => {
-      await relaunch();
-    });
-
-    toast.promise(promise, {
+    }
+    if (manual && blocked()) { toast.info(i18n.t("update.busy")); return; }
+    const update = await check();
+    if (!update) {
+      if (manual) toast.success(i18n.t("update.current"));
+      return;
+    }
+    if (!manual) {
+      toast.info(i18n.t("update.available_notice", {version:update.version}));
+      return;
+    }
+    if (!await ask(i18n.t("update.new_version_available", {version:update.version}))) return;
+    if (blocked()) { toast.info(i18n.t("update.busy")); return; }
+    await toast.promise(update.downloadAndInstall(), {
       loading: i18n.t("update.updating"),
       success: i18n.t("update.downloaded_restarting"),
-      error: (e) => i18n.t("update.failed_download", { error: String(e) }),
-    });
-  }
+      error: i18n.t("update.failed_safe"),
+    }).unwrap();
+    await relaunch();
+  } catch {
+    if (manual) toast.error(i18n.t("update.failed_safe"));
+  } finally { checking = false; }
 }

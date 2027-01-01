@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { open } from "@tauri-apps/plugin-dialog";
+import { ask, open } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
 import { FiGrid, FiRefreshCw, FiSearch, FiSave } from "react-icons/fi";
 import type { DeviceInfo } from "../Device";
 import "./InstalledApps.css";
+
+type DeviceBackup = {id:string;created:string;version:string;encrypted:boolean};
+type DeviceBackupProgress = {percent:number|null;bytes:number};
 
 type InstalledApp = {
   bundleId: string;
@@ -26,6 +29,37 @@ export function InstalledApps({ device, onBackupActive }: { device: DeviceInfo; 
   const [exporting, setExporting] = useState<string | null>(null);
   const [exportMessage, setExportMessage] = useState<{ok:boolean; text:string} | null>(null);
 
+  const [backupRunning,setBackupRunning]=useState(false);
+  const [backupCancelling,setBackupCancelling]=useState(false);
+  const [backupProgress,setBackupProgress]=useState<DeviceBackupProgress>({percent:null,bytes:0});
+  const [backups,setBackups]=useState<DeviceBackup[]>([]);
+  const [backupMessage,setBackupMessage]=useState("");
+  const refreshBackups=()=>invoke<DeviceBackup[]>("list_device_backups").then(setBackups).catch(()=>setBackupMessage(t("backup.storage")));
+  useEffect(()=>{void refreshBackups();},[]);
+  useEffect(()=>{
+    if(!backupRunning)return;
+    let active=true;
+    const poll=()=>void invoke<DeviceBackupProgress>("device_backup_progress").then(p=>{if(active)setBackupProgress(p);}).catch(()=>{});
+    poll();
+    const timer=window.setInterval(poll,800);
+    return ()=>{active=false;window.clearInterval(timer);};
+  },[backupRunning]);
+  const startBackup=async()=>{
+    if(backupRunning||exporting||device.connectionType!=="USB")return;
+    if(!await ask(t("backup.confirm")))return;
+    setBackupRunning(true);onBackupActive(true);setBackupCancelling(false);
+    setBackupMessage("");setBackupProgress({percent:null,bytes:0});
+    try{
+      await invoke<DeviceBackup>("start_device_backup",{expectedUdid:device.udid});
+      setBackupMessage(t("backup.done"));
+      await refreshBackups();
+    }catch(error){
+      const code=typeof error==="object"&&error!==null&&"message" in error?String(error.message):"";
+      const known=["encryption_required","connect_usb","cancelled","storage","busy","incomplete","failed","device_changed"];
+      const key=known.find(k=>code==="backup_"+k);
+      setBackupMessage(t("backup."+(key??"failed")));
+    }finally{setBackupRunning(false);setBackupCancelling(false);onBackupActive(false);}
+  };
   useEffect(() => {
     let active = true;
     const createdUrls: string[] = [];
@@ -73,7 +107,7 @@ export function InstalledApps({ device, onBackupActive }: { device: DeviceInfo; 
   }, [apps, query, onlyOffloaded]);
 
   const exportDocuments = async (app: InstalledApp) => {
-    if (exporting || app.offloaded === true || app.backupEligible === false) return;
+    if (backupRunning || exporting || app.offloaded === true || app.backupEligible === false) return;
     setExporting(app.bundleId); onBackupActive(true); setExportMessage(null);
     try {
       const directory = await open({directory:true,multiple:false});
@@ -92,10 +126,26 @@ export function InstalledApps({ device, onBackupActive }: { device: DeviceInfo; 
           <h2>{t("installed_apps.title")}</h2>
           <p>{device.name} · {device.productType?.startsWith("iPad") ? "iPadOS" : "iOS"} {device.version}</p>
         </div>
-        <button type="button" disabled={status === "loading" || !!exporting} onClick={() => setRefresh(n => n + 1)}>
+        <button type="button" disabled={status === "loading" || !!exporting || backupRunning} onClick={() => setRefresh(n => n + 1)}>
           <FiRefreshCw aria-hidden="true" /> {t("common.refresh")}
         </button>
       </header>
+      <section className="purchase-history-account" aria-label={t("backup.title")}>
+        <div className="purchase-history-account-row" style={{flexWrap:"wrap",gap:12}}>
+          <div><h3>{t("backup.title")}</h3><p>{t("backup.description")}</p></div>
+          <button type="button" disabled={backupRunning||!!exporting||status==="loading"||device.connectionType!=="USB"} onClick={()=>void startBackup()}><FiSave aria-hidden="true"/> {t("backup.start")}</button>
+        </div>
+        {device.connectionType!=="USB" && <p>{t("backup.connect_usb")}</p>}
+        {backupRunning&&<div role="status">
+          <p>{t("backup.running")} {backupProgress.percent!==null?Math.floor(backupProgress.percent)+"%":""}</p>
+          <progress aria-label={t("backup.running")} max={100} value={backupProgress.percent??undefined} style={{width:"100%"}}/>
+          <p>{(backupProgress.bytes/1048576).toFixed(1)} MB</p>
+          <button disabled={backupCancelling} onClick={()=>{setBackupCancelling(true);void invoke("cancel_device_backup").catch(()=>setBackupCancelling(false));}}>{t("backup.cancel")}</button>
+        </div>}
+        {backupMessage&&<p role="status">{backupMessage}</p>}
+        {backups.length>0?<ul>{backups.map(b=><li key={b.id}>{new Date(b.created).toLocaleString()} · iOS/iPadOS {b.version} · {t("backup.encrypted")}</li>)}</ul>:<p>{t("backup.empty")}</p>}
+        <p>{t("backup.restore_notice")}</p>
+      </section>
       <div className="installed-apps-toolbar">
         <label className="installed-apps-search">
           <FiSearch aria-hidden="true" />
@@ -132,7 +182,7 @@ export function InstalledApps({ device, onBackupActive }: { device: DeviceInfo; 
             <span>{t(app.backupEligible === true ? "installed_apps.backup_eligible" : app.backupEligible === false ? "installed_apps.backup_unavailable" : "installed_apps.backup_unknown")}</span>
           </div>
           <details className="store-card-details"><summary>{t("common.more_details")}</summary><span className="installed-app-bundle">{app.bundleId}</span></details>
-          <div className="store-row-actions"><button title={t("installed_apps.export_notice")} disabled={!!exporting || app.offloaded === true || app.backupEligible === false} onClick={()=>exportDocuments(app)}><FiSave aria-hidden="true"/>{t("installed_apps.export_documents")}</button></div>
+          <div className="store-row-actions"><button title={t("installed_apps.export_notice")} disabled={backupRunning || !!exporting || app.offloaded === true || app.backupEligible === false} onClick={()=>exportDocuments(app)}><FiSave aria-hidden="true"/>{t("installed_apps.export_documents")}</button></div>
         </li>)}
       </ul>}
       <p className="installed-apps-note">{t("installed_apps.export_notice")}</p>

@@ -20,7 +20,7 @@ struct BridgeState {
 }
 
 impl AppStoreBridgeState {
-    // Defer the second Apple authentication until the library is opened.
+    // Queue the second Apple authentication for the frontend's background status request.
     // Credentials are consumed once; never persisted by this bridge.
     pub fn queue_primary(&self, email: String, password: String) {
         if let Ok(mut pending) = self.0.pending.lock() {

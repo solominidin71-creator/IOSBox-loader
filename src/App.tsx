@@ -22,7 +22,7 @@ import { AppIds } from "./pages/AppIds";
 import { Settings } from "./pages/Settings";
 import { Pairing } from "./pages/Pairing";
 import { InstalledApps } from "./pages/InstalledApps";
-import { PurchaseHistory } from "./pages/PurchaseHistory";
+import { PurchaseHistory, type StoreAuthState } from "./pages/PurchaseHistory";
 import { getVersion } from "@tauri-apps/api/app";
 import logo from "./iosbox-loader.svg";
 import { GlassCard } from "./components/GlassCard";
@@ -41,9 +41,11 @@ function App() {
   const [selectedDevice, setSelectedDevice] = useState<DeviceInfo | null>(null);
   const [purchaseQueueActive, setPurchaseQueueActive] = useState(false);
   const [backupActive, setBackupActive] = useState(false);
+  const [updateActive, setUpdateActive] = useState(false);
   const [activePage, setActivePage] = useState<"home" | "purchase-history" | "installed-apps">("home");
   const accountKey = loggedInAs ?? "";
   const [libraryMountedFor, setLibraryMountedFor] = useState<string | null>(null);
+  const [storeAuth, setStoreAuth] = useState<{accountKey:string;status:StoreAuthState} | null>(null);
   useEffect(() => { if (activePage === "purchase-history") setLibraryMountedFor(accountKey); }, [activePage, accountKey]);
   const [openModal, setOpenModal] = useState<
     null | "certificates" | "appids" | "pairing"
@@ -185,7 +187,7 @@ function App() {
 
   useEffect(() => {
     const handler = async (event: KeyboardEvent) => {
-      if (backupActive || event.key === undefined) return;
+      if (backupActive || updateActive || event.key === undefined) return;
       const key = event.key.toLowerCase();
       const primaryPressed = platform === "mac" ? event.metaKey : event.ctrlKey;
       if (!primaryPressed) return;
@@ -210,7 +212,7 @@ function App() {
 
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [platform, ensureConnectedDevice, ensuredLoggedIn, backupActive]);
+  }, [platform, ensureConnectedDevice, ensuredLoggedIn, backupActive, updateActive]);
 
   return (
     <main className={`workspace${activePage !== "home" ? " workspace-library" : ""}`}>
@@ -242,7 +244,7 @@ function App() {
       </header>
       <div className="workspace-body">
         <aside className="workspace-sidebar">
-          <section className="workspace-section" inert={purchaseQueueActive || backupActive}>
+          <section className="workspace-section" inert={purchaseQueueActive || backupActive || updateActive}>
             <div className="section-header">
               <p className="section-label">{t("app.section_account")}</p>
             </div>
@@ -257,11 +259,11 @@ function App() {
           <section className="workspace-section">
             <p className="section-label">{t("app.section_applications")}</p>
             <nav className="workspace-list workspace-library-nav" aria-label={t("app.section_applications")}>
-              <button className="workspace-list-item" disabled={backupActive} aria-current={activePage === "home" ? "page" : undefined} onClick={() => setActivePage("home")}>
+              <button className="workspace-list-item" disabled={backupActive || updateActive} aria-current={activePage === "home" ? "page" : undefined} onClick={() => setActivePage("home")}>
                 <span className="nav-label"><FiHome aria-hidden="true" />{t("app.home")}</span>
               </button>
               <button className="workspace-list-item library-nav-item" disabled={backupActive} aria-current={activePage === "purchase-history" ? "page" : undefined} onClick={() => {setLibraryMountedFor(accountKey); setActivePage("purchase-history");}}>
-                <span className="nav-label"><FiBookOpen aria-hidden="true" /><span className="nav-text"><strong>{t("purchase_history.title")}</strong><small>{t("app.purchase_history_description")}</small></span></span>
+                <span className="nav-label"><FiBookOpen aria-hidden="true" /><span className="nav-text"><strong>{t("purchase_history.title")}</strong><small>{t(loggedInAs && storeAuth?.accountKey === accountKey ? `purchase_history.auth_${storeAuth.status}` : "app.purchase_history_description")}</small></span></span>
                 {purchaseQueueActive && <FiDownload aria-hidden="true" className="nav-download-active"/>}
               </button>
               <button className="workspace-list-item library-nav-item" disabled={backupActive} aria-current={activePage === "installed-apps" ? "page" : undefined} onClick={async () => {
@@ -272,7 +274,7 @@ function App() {
               </button>
             </nav>
           </section>
-          <section className="workspace-section" inert={backupActive}>
+          <section className="workspace-section" inert={backupActive || updateActive}>
             <p className="section-label">{t("app.section_management")}</p>
             <div className="workspace-list">
               <button className="workspace-list-item" onClick={() => setSettingsOpen(true)}>
@@ -329,7 +331,7 @@ function App() {
           </section>
         </aside>
         <section className="workspace-content">
-          <div className="dashboard-page" hidden={activePage !== "home"}>
+          <div className="dashboard-page" inert={updateActive} hidden={activePage !== "home"}>
           <section className="workspace-section">
             <div className="section-header">
               <p className="section-label">{t("app.devices")}</p>
@@ -441,10 +443,10 @@ function App() {
             </GlassCard>
           </section>
           </div>
-          {(activePage === "purchase-history" || libraryMountedFor === accountKey) && <div className="library-page" hidden={activePage !== "purchase-history"}>
-            <PurchaseHistory key={accountKey} device={selectedDevice} primaryEmail={loggedInAs} onQueueActive={setPurchaseQueueActive}/>
+          {(!!loggedInAs || activePage === "purchase-history" || libraryMountedFor === accountKey) && <div className="library-page" inert={updateActive} hidden={activePage !== "purchase-history"}>
+            <PurchaseHistory key={accountKey} device={selectedDevice} primaryEmail={loggedInAs} onQueueActive={setPurchaseQueueActive} onAuthState={setStoreAuth}/>
           </div>}
-          {activePage === "installed-apps" && <div className="library-page">
+          {activePage === "installed-apps" && <div className="library-page" inert={updateActive}>
             {selectedDevice ? <InstalledApps key={selectedDevice.udid} device={selectedDevice} onBackupActive={setBackupActive}/> : <div className="panel"><p>{t("app.must_select_device")}</p><button onClick={() => setActivePage("home")}>{t("app.home")}</button></div>}
           </div>}
           <Settings
@@ -457,6 +459,8 @@ function App() {
             platform={platform}
             shortcutLabel={shortcutLabel}
             checkKeyring={checkKeyring}
+            onUpdateActive={setUpdateActive}
+            updateBlocked={!!operationState || backupActive || purchaseQueueActive}
           />
           {operationState && (
             <OperationView

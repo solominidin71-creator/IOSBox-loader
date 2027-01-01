@@ -8,6 +8,8 @@
     "opener:default",
     "store:default",
     "dialog:default",
-    "process:allow-restart"
+    "process:allow-restart",
+    "updater:allow-check",
+    "updater:allow-download-and-install"
   ]
 }

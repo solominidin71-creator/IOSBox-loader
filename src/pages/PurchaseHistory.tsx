@@ -38,7 +38,8 @@ function AppIcon({ app }: { app: PurchasedApp }) {
     <img src={app.iconUrl} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} /> :
     <FiBookOpen aria-hidden="true"/>}</span>;
 }
-export function PurchaseHistory({ device, primaryEmail, onQueueActive }: { device: DeviceInfo | null; primaryEmail: string | null; onQueueActive: (active: boolean) => void }) {
+export type StoreAuthState = "connecting" | "connected" | "verify" | "required";
+export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthState }: { device: DeviceInfo | null; primaryEmail: string | null; onQueueActive: (active: boolean) => void; onAuthState: (value: {accountKey:string;status:StoreAuthState}) => void }) {
   const { t } = useTranslation();
   const [apps, setApps] = useState<PurchasedApp[] | null>(null);
   const [source, setSource] = useState<"import" | "live">("import");
@@ -61,6 +62,7 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive }: { devic
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [diagnostic, setDiagnostic] = useState("");
+  useEffect(() => { onAuthState({accountKey:primaryEmail ?? "",status:checking || busy && !account && !twoFactor ? "connecting" : account ? "connected" : twoFactor ? "verify" : "required"}); }, [primaryEmail, checking, busy, account, twoFactor, onAuthState]);
   const [comparison, setComparison] = useState<{ udid: string; installed: Set<string> } | null>(null);
   const [onlyMissing, setOnlyMissing] = useState(false);
   const installed = comparison?.udid === device?.udid ? comparison?.installed : undefined;

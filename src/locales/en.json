@@ -308,7 +308,16 @@
     "new_version_available": "A new version is available: {{version}}. Do you want to update?",
     "updating": "Updating...",
     "downloaded_restarting": "Update downloaded! Restarting app...",
-    "failed_download": "Failed to download update: {{error}}"
+    "failed_download": "Failed to download update: {{error}}",
+    "title": "iOSBox updates",
+    "auto_check": "Check for updates automatically",
+    "signed_channel": "Official signed iOSBox channel. Installation requires confirmation.",
+    "not_configured": "The signed update channel is not configured in this build.",
+    "check": "Check for updates",
+    "busy": "Wait for other operations to complete.",
+    "current": "You are up to date.",
+    "available_notice": "Version {{version}} is available. Open settings to install.",
+    "failed_safe": "Unable to check or install the update."
   },
   "installed_apps": {
     "title": "Installed apps",
@@ -354,7 +363,7 @@
     "load_live": "Load history",
     "logout": "Sign out",
     "sign_in": "Sign in to App Store",
-    "session_notice": "The main Apple ID sign-in connects this library automatically when first opened. App Store may request separate verification. Credentials and cookies are held only in memory; first sign-in may prepare Apple components.",
+    "session_notice": "Loader connects the App Store after main sign-in. Apple may request separate verification. The App Store session stays in memory.",
     "email": "Apple ID email",
     "password": "Password",
     "code": "Six-digit confirmation code",
@@ -379,6 +388,30 @@
     "download": "Download",
     "install_notice": "Open the official listing or send its link to your iPhone. USB/Wi-Fi installation and QR transfer will be added after testing.",
     "open_store": "Open App Store",
-    "copy_store_link": "Copy link"
+    "copy_store_link": "Copy link",
+    "auth_connecting": "Connecting to App Store…",
+    "auth_connected": "App Store connected",
+    "auth_verify": "App Store verification required",
+    "auth_required": "App Store sign-in required"
+  },
+  "backup": {
+    "title": "iPhone backups",
+    "description": "Full encrypted local device backup, separate from document export.",
+    "start": "Create iPhone backup",
+    "confirm": "Create an encrypted backup of the entire iPhone on this computer? Sufficient disk space is required. Keep the device connected.",
+    "running": "Backing up. Keep your iPhone connected.",
+    "cancel": "Cancel",
+    "done": "Encrypted backup saved locally.",
+    "encrypted": "Encrypted",
+    "empty": "No saved backups yet.",
+    "restore_notice": "Selective restore and migration are not available yet. Backups are saved in Loader's local data folder.",
+    "encryption_required": "Enable encrypted local backups in Apple Devices and retry. Keep your backup password safe.",
+    "connect_usb": "Connect your iPhone via USB and confirm trust.",
+    "cancelled": "Backup cancelled.",
+    "storage": "Backup storage is unavailable.",
+    "busy": "A backup is already running.",
+    "incomplete": "Could not verify backup completion and encryption. Backup was not added.",
+    "failed": "Backup failed. Check the connection and available space.",
+    "device_changed": "The selected device changed."
   }
 }

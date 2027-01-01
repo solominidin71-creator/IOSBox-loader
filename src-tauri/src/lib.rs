@@ -9,6 +9,8 @@ mod pairing;
 #[macro_use]
 mod secure_storage;
 mod installed_apps;
+mod device_backup;
+mod iosbox_updater;
 mod purchase_history;
 mod appstore_bridge;
 mod error;
@@ -105,6 +107,8 @@ pub fn run() {
 
             app.manage(DeviceInfoMutex::new(None));
             app.manage(AppStoreBridgeState::default());
+            app.manage(device_backup::BackupState::default());
+            iosbox_updater::configure(app)?;
             app.manage(SideloaderMutex::new(None));
             app.manage(PairingCancelToken::new(None));
             Ok(())
@@ -128,6 +132,11 @@ pub fn run() {
             list_installed_apps,
             get_installed_app_icons,
             export_app_documents,
+            device_backup::start_device_backup,
+            device_backup::cancel_device_backup,
+            device_backup::device_backup_progress,
+            device_backup::list_device_backups,
+            iosbox_updater::iosbox_updater_available,
             import_purchase_history,
             appstore_download,
             appstore_status,

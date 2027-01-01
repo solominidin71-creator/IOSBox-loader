@@ -47,5 +47,11 @@
       "../LICENSE": "LICENSE"
     }
   },
-  "mainBinaryName": "iOSBox-Loader"
+  "mainBinaryName": "iOSBox-Loader",
+  "plugins": {
+    "updater": {
+      "pubkey": "",
+      "endpoints": []
+    }
+  }
 }

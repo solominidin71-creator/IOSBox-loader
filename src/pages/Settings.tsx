@@ -1,6 +1,6 @@
 import "./Settings.css";
 import { useStore } from "../StoreContext";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LogLevel, useLogs } from "../LogContext";
 import { Modal } from "../components/Modal";
 import { Dropdown } from "../components/Dropdown";
@@ -13,6 +13,7 @@ import { Trans, useTranslation } from "react-i18next";
 import i18n, { sortedLanguages } from "../i18next";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { DeviceInfo } from "../Device";
+import { checkForUpdates } from "../update";
 
 type SettingsProps = {
   settingsOpen: boolean;
@@ -24,6 +25,8 @@ type SettingsProps = {
   platform: string;
   shortcutLabel: (mac: string, windows: string, linux?: string) => string;
   checkKeyring: () => Promise<void>;
+  updateBlocked: boolean;
+  onUpdateActive: (active:boolean)=>void;
 };
 
 // TODO: Fetch anisette list from server
@@ -60,8 +63,22 @@ export const Settings = ({
   platform,
   shortcutLabel,
   checkKeyring,
+  updateBlocked,
+  onUpdateActive,
 }: SettingsProps) => {
   const { t } = useTranslation();
+  const [autoUpdates, setAutoUpdates] = useStore<boolean>("autoCheckUpdates", true);
+  const [updaterAvailable, setUpdaterAvailable] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const updateBusy = useRef(updateBlocked);
+  updateBusy.current = updateBlocked;
+  useEffect(() => { void invoke<boolean>("iosbox_updater_available").then(setUpdaterAvailable).catch(() => setUpdaterAvailable(false)); }, []);
+  useEffect(() => {
+    if (!updaterAvailable || !autoUpdates) return;
+    void checkForUpdates();
+    const timer = window.setInterval(() => void checkForUpdates(), 6 * 60 * 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, [updaterAvailable, autoUpdates]);
   const [anisetteServer, setAnisetteServer] = useStore<string>(
     "anisetteServer3-1",
     "mac-ani.jkcoxson.com",
@@ -127,7 +144,7 @@ export const Settings = ({
 
   return (
     <>
-      <Modal isOpen={settingsOpen} close={() => setSettingsOpen(false)}>
+      <Modal isOpen={settingsOpen} close={() => {if(!checkingUpdate)setSettingsOpen(false);}}>
         <h2 className="settings-title">{t("app.settings")}</h2>
         <div className="settings-container">
         <Dropdown
@@ -243,6 +260,12 @@ export const Settings = ({
           <span className="settings-hint">
             {t("settings.dont_use_keyring_message")}
           </span>
+        </div>
+        <div>
+          <h3>{t("update.title")}</h3>
+          <label className="settings-label">{t("update.auto_check")}<input type="checkbox" checked={autoUpdates} disabled={!updaterAvailable} onChange={e => setAutoUpdates(e.target.checked)} /></label>
+          <p className="settings-hint">{t(updaterAvailable ? "update.signed_channel" : "update.not_configured")}</p>
+          <button disabled={!updaterAvailable || updateBlocked || checkingUpdate} onClick={async () => {setCheckingUpdate(true); onUpdateActive(true); try {await checkForUpdates(true, () => updateBusy.current);} finally {setCheckingUpdate(false);onUpdateActive(false);}}}>{t("update.check")}</button>
         </div>
         {/* <div>
           <label className="settings-label">
