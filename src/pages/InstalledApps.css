@@ -188,3 +188,10 @@
 .purchase-history .installed-app-info .catalog-restore-badge{align-self:flex-start;display:inline-flex;align-items:center;gap:.35rem;max-width:100%;margin:.2rem 0;padding:.28rem .48rem;border-radius:7px;background:color-mix(in srgb,var(--restore-outline) 13%,var(--surface));color:var(--restore-green);font-size:.76rem;line-height:1.35;font-weight:650;overflow-wrap:anywhere;}
 .catalog-restore-badge svg{flex:none;width:.95rem;height:.95rem;}
 .purchase-history .catalog-scan-found.has-available{color:var(--restore-green);background:color-mix(in srgb,var(--restore-outline) 13%,var(--surface));}
+
+/* Match the restoration cards while making the filter's selected state distinct. */
+.purchase-history button.catalog-availability-filter.has-available{color:var(--restore-green);border-color:var(--restore-outline);background:color-mix(in srgb,var(--restore-outline) 13%,var(--surface));}
+.purchase-history button.catalog-availability-filter.has-available:hover{background:color-mix(in srgb,var(--restore-outline) 22%,var(--surface));border-color:var(--restore-outline);}
+.purchase-history button.catalog-availability-filter.has-available .catalog-filter-count{background:color-mix(in srgb,var(--restore-outline) 22%,var(--surface));color:var(--restore-green);}
+.purchase-history button.catalog-availability-filter.selected,.purchase-history button.catalog-availability-filter.selected:hover{color:#fff;background:#176c43;border-color:var(--restore-outline);}
+.purchase-history button.catalog-availability-filter.selected .catalog-filter-count{color:#fff;background:#ffffff24;}
