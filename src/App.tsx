@@ -22,23 +22,83 @@ import { AppIds } from "./pages/AppIds";
 import { Settings } from "./pages/Settings";
 import { Pairing } from "./pages/Pairing";
 import { InstalledApps } from "./pages/InstalledApps";
-import { PurchaseHistory, type StoreAuthState } from "./pages/PurchaseHistory";
+import { PurchaseHistory, type StoreAuthState, type DeviceConnectionStatus } from "./pages/PurchaseHistory";
 import { getVersion } from "@tauri-apps/api/app";
 import logo from "./iosbox-loader.svg";
 import { GlassCard } from "./components/GlassCard";
 import { useTranslation } from "react-i18next";
 import { usePlatform } from "./PlatformContext";
 import { useStore } from "./StoreContext";
-import { FiDownload, FiSettings, FiList, FiRefreshCw, FiKey, FiLink, FiGrid, FiExternalLink, FiInfo, FiSmartphone, FiBookOpen, FiHome } from "react-icons/fi";
+import { FiDownload, FiSettings, FiList, FiRefreshCw, FiKey, FiLink, FiGrid, FiExternalLink, FiInfo, FiSmartphone, FiBookOpen, FiHome, FiBell, FiCheckCircle, FiAlertCircle } from "react-icons/fi";
+
+type NoticeKind = "success" | "warning" | "info";
+type Notice = { id:number; kind:NoticeKind; title:string; detail?:string; time:number };
 
 function App() {
   const { t } = useTranslation();
+
+  const [notices,setNotices]=useState<Notice[]>([]);
+  const [unread,setUnread]=useState(0);
+  const [notificationOpen,setNotificationOpen]=useState(false);
+  const noticeSequence=useRef(0);
+  const noticePanel=useRef<HTMLDivElement>(null);
+  const pushNotice=useCallback((kind:NoticeKind,title:string,detail?:string)=>{
+    const notice={id:++noticeSequence.current,kind,title,detail,time:Date.now()};
+    setNotices(old=>[notice,...old].slice(0,30));
+    setUnread(old=>Math.min(old+1,30));
+  },[]);
+  useEffect(()=>{if(notificationOpen)setUnread(0);},[notificationOpen,notices]);
+  useEffect(()=>{
+    if(!notificationOpen)return;
+    const closeOutside=(event:PointerEvent)=>{if(!noticePanel.current?.contains(event.target as Node))setNotificationOpen(false);};
+    const closeOnEscape=(event:KeyboardEvent)=>{if(event.key==="Escape")setNotificationOpen(false);};
+    document.addEventListener("pointerdown",closeOutside);
+    document.addEventListener("keydown",closeOnEscape);
+    return()=>{document.removeEventListener("pointerdown",closeOutside);document.removeEventListener("keydown",closeOnEscape);};
+  },[notificationOpen]);
+  const onPairingRequest=useCallback(()=>pushNotice("info",t("notifications.pairing"),t("notifications.pairing_detail")),[pushNotice,t]);
 
   const [operationState, setOperationState] = useState<OperationState | null>(
     null,
   );
   const [loggedInAs, setLoggedInAs] = useState<string | null>(null);
   const [selectedDevice, setSelectedDevice] = useState<DeviceInfo | null>(null);
+  const [connectionCheck,setConnectionCheck]=useState<{key:string;status:DeviceConnectionStatus}|null>(null);
+  const deviceKey=selectedDevice?selectedDevice.udid+":"+selectedDevice.id:"";
+  const deviceConnection:DeviceConnectionStatus=selectedDevice
+    ? connectionCheck?.key===deviceKey?connectionCheck.status:"checking"
+    : connectionCheck?.status==="disconnected"?"disconnected":"unselected";
+  const lastDeviceConnection=useRef<{key:string;connected:boolean}|null>(null);
+  const recordConnection=useCallback((device:DeviceInfo,connected:boolean)=>{
+    const key=device.udid+":"+device.id;
+    const status=connected?"connected":"disconnected";
+    setConnectionCheck(old=>old?.key===key&&old.status===status?old:{key,status});
+    if(lastDeviceConnection.current?.key===key&&lastDeviceConnection.current.connected===connected)return;
+    lastDeviceConnection.current={key,connected};
+    const title=t(connected?"purchase_history.device_connected":device.productType?.startsWith("iPad")?"purchase_history.device_disconnected_ipad":"purchase_history.device_disconnected");
+    pushNotice(connected?"success":"warning",title);
+    if(!connected)toast.warning(title,{id:"device-disconnected"});
+  },[pushNotice,t]);
+  const onDeviceLost=useCallback((device:DeviceInfo)=>recordConnection(device,false),[recordConnection]);
+  useEffect(()=>{
+    if(!selectedDevice)return;
+    const device=selectedDevice,key=device.udid+":"+device.id;
+    let active=true;
+    let timer:number|undefined;
+    const check=async()=>{
+      try{
+        const connected=await invoke<boolean>("is_device_connected",{device});
+        if(!active)return;
+        recordConnection(device,connected);
+      }catch{
+        if(active)setConnectionCheck(old=>old?.key===key&&old.status==="unknown"?old:{key,status:"unknown"});
+      }finally{
+        if(active)timer=window.setTimeout(()=>void check(),2000);
+      }
+    };
+    void check();
+    return()=>{active=false;window.clearTimeout(timer);};
+  },[selectedDevice,recordConnection]);
   const [purchaseQueueActive, setPurchaseQueueActive] = useState(false);
   const [backupActive, setBackupActive] = useState(false);
   const [updateActive, setUpdateActive] = useState(false);
@@ -46,6 +106,12 @@ function App() {
   const accountKey = loggedInAs ?? "";
   const [libraryMountedFor, setLibraryMountedFor] = useState<string | null>(null);
   const [storeAuth, setStoreAuth] = useState<{accountKey:string;status:StoreAuthState} | null>(null);
+  const previousStoreConnection=useRef<string|null>(null);
+  useEffect(()=>{
+    const connected=storeAuth?.accountKey===accountKey&&storeAuth?.status==="connected";
+    if(connected){if(previousStoreConnection.current!==accountKey)pushNotice("success",t("notifications.store_connected"));previousStoreConnection.current=accountKey;}
+    else previousStoreConnection.current=null;
+  },[storeAuth,accountKey,pushNotice,t]);
   useEffect(() => { if (activePage === "purchase-history") setLibraryMountedFor(accountKey); }, [activePage, accountKey]);
   const [openModal, setOpenModal] = useState<
     null | "certificates" | "appids" | "pairing"
@@ -176,14 +242,15 @@ function App() {
     try {
       if (await invoke<boolean>("is_device_connected", { device: selectedDevice })) return true;
       await invoke("set_selected_device", { device: null });
+      recordConnection(selectedDevice,false);
       setSelectedDevice(null);
       refreshDevicesRef.current?.();
-      toast.error(t("device.disconnected"));
+
     } catch {
       toast.error(t("device.connection_check_failed"));
     }
     return false;
-  }, [selectedDevice, t]);
+  }, [selectedDevice, t, recordConnection]);
 
   useEffect(() => {
     const handler = async (event: KeyboardEvent) => {
@@ -240,6 +307,18 @@ function App() {
           <button className="toolbar-button about-button" onClick={() => setAboutOpen(true)}>
             <FiInfo aria-hidden="true" /> {t("app.about")}
           </button>
+          <div className="notification-anchor" ref={noticePanel}>
+            <button type="button" className="toolbar-button notification-bell" aria-label={t("notifications.title")} aria-expanded={notificationOpen} title={t("notifications.title")} onClick={()=>setNotificationOpen(open=>!open)}>
+              <FiBell aria-hidden="true"/>{unread>0&&<span className="notice-count">{unread}</span>}
+            </button>
+            {notificationOpen&&<section className="notification-panel" aria-label={t("notifications.title")}>
+              <div className="notification-heading"><strong>{t("notifications.title")}</strong>{notices.length>0&&<button type="button" onClick={()=>{setNotices([]);setUnread(0);}}>{t("notifications.clear")}</button>}</div>
+              {notices.length===0?<p className="notification-empty">{t("notifications.empty")}</p>:<div className="notification-list">{notices.map(notice=><div key={notice.id} className={"notification-row "+notice.kind}>
+                <span className="notification-icon">{notice.kind==="success"?<FiCheckCircle/>:notice.kind==="warning"?<FiAlertCircle/>:<FiInfo/>}</span>
+                <div className="notification-copy"><strong>{notice.title}</strong>{notice.detail&&<small>{notice.detail}</small>}<time dateTime={new Date(notice.time).toISOString()}>{new Date(notice.time).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}</time></div>
+              </div>)}</div>}
+            </section>}
+          </div>
         </div>
       </header>
       <div className="workspace-body">
@@ -336,7 +415,7 @@ function App() {
             <div className="section-header">
               <p className="section-label">{t("app.devices")}</p>
               <span className="section-hint">
-                {selectedDevice
+                {deviceConnection==="disconnected"?t(selectedDevice?.productType?.startsWith("iPad")?"purchase_history.device_disconnected_ipad":"purchase_history.device_disconnected"):selectedDevice
                   ? t("app.active_device", {
                       name: `${selectedDevice.name} (${selectedDevice.productType?.startsWith("iPad") ? "iPadOS" : "iOS"} ${selectedDevice.version})`,
                     })
@@ -347,6 +426,8 @@ function App() {
               <Device
                 selectedDevice={selectedDevice}
                 setSelectedDevice={setSelectedDevice}
+                onPairingRequest={onPairingRequest}
+                onDeviceLost={onDeviceLost}
                 registerRefresh={(fn) => {
                   refreshDevicesRef.current = fn ?? null;
                 }}
@@ -444,7 +525,7 @@ function App() {
           </section>
           </div>
           {(!!loggedInAs || activePage === "purchase-history" || libraryMountedFor === accountKey) && <div className="library-page" inert={updateActive} hidden={activePage !== "purchase-history"}>
-            <PurchaseHistory visible={activePage==="purchase-history"} key={accountKey} device={selectedDevice} primaryEmail={loggedInAs} onQueueActive={setPurchaseQueueActive} onAuthState={setStoreAuth}/>
+            <PurchaseHistory visible={activePage==="purchase-history"} key={accountKey} device={selectedDevice} deviceConnection={deviceConnection} primaryEmail={loggedInAs} onQueueActive={setPurchaseQueueActive} onAuthState={setStoreAuth} onNotice={pushNotice}/>
           </div>}
           {activePage === "installed-apps" && <div className="library-page" inert={updateActive}>
             {selectedDevice ? <InstalledApps key={selectedDevice.udid} device={selectedDevice} onBackupActive={setBackupActive}/> : <div className="panel"><p>{t("app.must_select_device")}</p><button onClick={() => setActivePage("home")}>{t("app.home")}</button></div>}
@@ -460,6 +541,7 @@ function App() {
             shortcutLabel={shortcutLabel}
             checkKeyring={checkKeyring}
             onUpdateActive={setUpdateActive}
+            onNotice={pushNotice}
             updateBlocked={!!operationState || backupActive || purchaseQueueActive}
           />
           {operationState && (

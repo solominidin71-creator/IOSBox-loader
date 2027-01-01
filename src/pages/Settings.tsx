@@ -27,6 +27,7 @@ type SettingsProps = {
   checkKeyring: () => Promise<void>;
   updateBlocked: boolean;
   onUpdateActive: (active:boolean)=>void;
+  onNotice: (kind:"success"|"warning"|"info",title:string,detail?:string)=>void;
 };
 
 // TODO: Fetch anisette list from server
@@ -65,6 +66,7 @@ export const Settings = ({
   checkKeyring,
   updateBlocked,
   onUpdateActive,
+  onNotice,
 }: SettingsProps) => {
   const { t } = useTranslation();
   const [autoUpdates, setAutoUpdates] = useStore<boolean>("autoCheckUpdates", true);
@@ -75,10 +77,10 @@ export const Settings = ({
   useEffect(() => { void invoke<boolean>("iosbox_updater_available").then(setUpdaterAvailable).catch(() => setUpdaterAvailable(false)); }, []);
   useEffect(() => {
     if (!updaterAvailable || !autoUpdates) return;
-    void checkForUpdates();
-    const timer = window.setInterval(() => void checkForUpdates(), 6 * 60 * 60 * 1000);
+    void checkForUpdates(false, undefined, onNotice);
+    const timer = window.setInterval(() => void checkForUpdates(false, undefined, onNotice), 6 * 60 * 60 * 1000);
     return () => window.clearInterval(timer);
-  }, [updaterAvailable, autoUpdates]);
+  }, [updaterAvailable, autoUpdates, onNotice]);
   const [anisetteServer, setAnisetteServer] = useStore<string>(
     "anisetteServer3-1",
     "mac-ani.jkcoxson.com",
@@ -265,7 +267,7 @@ export const Settings = ({
           <h3>{t("update.title")}</h3>
           <label className="settings-label">{t("update.auto_check")}<input type="checkbox" checked={autoUpdates} disabled={!updaterAvailable} onChange={e => setAutoUpdates(e.target.checked)} /></label>
           <p className="settings-hint">{t(updaterAvailable ? "update.signed_channel" : "update.not_configured")}</p>
-          <button disabled={!updaterAvailable || updateBlocked || checkingUpdate} onClick={async () => {setCheckingUpdate(true); onUpdateActive(true); try {await checkForUpdates(true, () => updateBusy.current);} finally {setCheckingUpdate(false);onUpdateActive(false);}}}>{t("update.check")}</button>
+          <button disabled={!updaterAvailable || updateBlocked || checkingUpdate} onClick={async () => {setCheckingUpdate(true); onUpdateActive(true); try {await checkForUpdates(true, () => updateBusy.current, onNotice);} finally {setCheckingUpdate(false);onUpdateActive(false);}}}>{t("update.check")}</button>
         </div>
         {/* <div>
           <label className="settings-label">

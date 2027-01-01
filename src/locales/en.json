@@ -390,7 +390,13 @@
     "auth_connected": "App Store connected",
     "auth_verify": "App Store verification required",
     "auth_required": "App Store sign-in required",
-    "apple_response": "App Store did not return a usable response. Wait a moment before trying again."
+    "apple_response": "App Store did not return a usable response. Wait a moment before trying again.",
+    "device_connected": "Device connected",
+    "device_disconnected": "Device disconnected",
+    "device_checking": "Checking connection…",
+    "device_unknown": "Unable to check connection",
+    "device_unselected": "No selected device",
+    "device_disconnected_ipad": "iPad disconnected"
   },
   "backup": {
     "title": "iPhone backups",
@@ -498,6 +504,7 @@
     "save": "Save documents"
   },
   "reference_catalog": {
+    "result_count": "Results: {{count}}",
     "group": "Collections",
     "all": "All",
     "sber": "Sber",
@@ -562,5 +569,17 @@
     "checked_count": "Checked {{checked}} of {{total}}",
     "purchase_count": "Purchases: {{shown}} of {{total}}",
     "waiting_results": "Available apps will appear after checking."
+  },
+  "notifications": {
+    "title": "Notifications",
+    "clear": "Clear",
+    "empty": "No notifications yet",
+    "pairing": "Device connection request",
+    "pairing_detail": "Confirm Trust on your iPhone or iPad if prompted.",
+    "store_connected": "Signed in to App Store",
+    "download_done": "IPA downloaded",
+    "download_failed": "IPA download failed",
+    "scan_done": "Availability check complete",
+    "scan_detail": "Checked: {{checked}} · Versions found: {{available}} · Unknown: {{unknown}}"
   }
 }

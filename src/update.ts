@@ -6,7 +6,8 @@ import { toast } from "sonner";
 import i18n from "./i18next";
 
 let checking = false;
-export async function checkForUpdates(manual = false, blocked: () => boolean = () => true) {
+let announcedVersion:string|null=null;
+export async function checkForUpdates(manual = false, blocked: () => boolean = () => true, onNotice?: (kind:"success"|"warning"|"info",title:string,detail?:string)=>void) {
   if (checking) return;
   checking = true;
   try {
@@ -17,9 +18,11 @@ export async function checkForUpdates(manual = false, blocked: () => boolean = (
     if (manual && blocked()) { toast.info(i18n.t("update.busy")); return; }
     const update = await check();
     if (!update) {
-      if (manual) toast.success(i18n.t("update.current"));
+      announcedVersion=null;
+      if (manual) {toast.success(i18n.t("update.current"));onNotice?.("success",i18n.t("update.current"));}
       return;
     }
+    if(announcedVersion!==update.version||manual){onNotice?.("info",i18n.t("update.available_notice",{version:update.version}));announcedVersion=update.version;}
     if (!manual) {
       toast.info(i18n.t("update.available_notice", {version:update.version}));
       return;
@@ -33,6 +36,6 @@ export async function checkForUpdates(manual = false, blocked: () => boolean = (
     }).unwrap();
     await relaunch();
   } catch {
-    if (manual) toast.error(i18n.t("update.failed_safe"));
+    if (manual) {toast.error(i18n.t("update.failed_safe"));onNotice?.("warning",i18n.t("update.failed_safe"));}
   } finally { checking = false; }
 }

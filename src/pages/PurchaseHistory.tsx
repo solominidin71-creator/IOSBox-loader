@@ -2,9 +2,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ask, open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { FiBookOpen, FiUpload, FiSearch, FiRefreshCw, FiDownload, FiSmartphone, FiGlobe, FiLayers, FiCheckCircle, FiFilter, FiPause, FiPlay } from "react-icons/fi";
+import { FiBookOpen, FiUpload, FiSearch, FiRefreshCw, FiDownload, FiSmartphone, FiGlobe, FiLayers, FiCheckCircle, FiFilter, FiPause, FiPlay, FiTablet, FiAlertCircle } from "react-icons/fi";
 import { useTranslation } from "react-i18next";
 import type { DeviceInfo } from "../Device";
+import { deviceModelName } from "../deviceModels";
 import "./InstalledApps.css";
 import { Modal } from "../components/Modal";
 import { referenceCatalog, referenceById, referenceGroups, collectionFor } from "../data/referenceCatalog";
@@ -52,7 +53,8 @@ function AppIcon({ app }: { app: PurchasedApp }) {
     <FiBookOpen aria-hidden="true"/>}</span>;
 }
 export type StoreAuthState = "connecting" | "connected" | "verify" | "required";
-export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthState, visible }: { visible:boolean; device: DeviceInfo | null; primaryEmail: string | null; onQueueActive: (active: boolean) => void; onAuthState: (value: {accountKey:string;status:StoreAuthState}) => void }) {
+export type DeviceConnectionStatus = "checking"|"connected"|"disconnected"|"unknown"|"unselected";
+export function PurchaseHistory({ device, deviceConnection, primaryEmail, onQueueActive, onAuthState, visible, onNotice }: { visible:boolean; device: DeviceInfo | null; deviceConnection:DeviceConnectionStatus; primaryEmail: string | null; onQueueActive: (active: boolean) => void; onAuthState: (value: {accountKey:string;status:StoreAuthState}) => void; onNotice: (kind:"success"|"warning"|"info",title:string,detail?:string)=>void }) {
   const { t } = useTranslation();
   const [apps, setApps] = useState<PurchasedApp[] | null>(null);
   const [source, setSource] = useState<"import" | "live">("import");
@@ -223,14 +225,16 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthSta
     setQueue(previous => previous.map<DownloadJob>(item => item === job ? {...item, status:"running"} : item));
     void invoke<StoreReply>("appstore_download", {id:job.id, path:job.path, versionId:job.versionId??null}).then(reply => {
       running.current = false;
+      onNotice(reply.status==="ok"?"success":"warning",t(reply.status==="ok"?"notifications.download_done":"notifications.download_failed"),job.name);
       setQueue(previous => previous.map<DownloadJob>(item => item.path === job.path && item.status === "running" ?
         {...item,status:reply.status === "ok" ? "done" : "failed",error:reply.status === "ok" ? undefined : reply.errorCode ?? "session_expired",minimumOs:reply.minimumOs??undefined} : item));
     }).catch(() => {
       running.current = false;
+      onNotice("warning",t("notifications.download_failed"),job.name);
       setQueue(previous => previous.map<DownloadJob>(item => item.path === job.path && item.status === "running" ?
         {...item,status:"failed",error:"bridge_unavailable"} : item));
     });
-  }, [queue]);
+  }, [queue,onNotice,t]);
 
   const enqueue = async (app: PurchasedApp, selected?:StoreVersion) => {
     if (!app.id || !account || source !== "live" || !mobileApp(app) || (selected && !selected.displayVersion)) return;
@@ -411,14 +415,22 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthSta
           if(failures>=3){setScanError(result.error??"versions_failed");setScanPaused(true);break;}
           await new Promise(resolve=>window.setTimeout(resolve,1500));
         }
+        if(!cancelled&&scanIds.every(id=>!!probeRef.current[id])){
+          const available=scanIds.filter(id=>probeRef.current[id]?.status==="available").length;
+          const unknown=scanIds.filter(id=>probeRef.current[id]?.status==="unknown").length;
+          onNotice(unknown?"info":"success",t("notifications.scan_done"),t("notifications.scan_detail",{checked:scanIds.length,available,unknown}));
+        }
       }finally{if(!cancelled)setScanRunning(false);}
     });
     scanGate.current=run;
     return()=>{cancelled=true;setScanRunning(false);};
-  },[visible,account,source,checking,busy,loadingAll,queueActive,choosing,versionApp,installChoice,scanPaused,scanIds,scanGeneration]);
+  },[visible,account,source,checking,busy,loadingAll,queueActive,choosing,versionApp,installChoice,scanPaused,scanIds,scanGeneration,onNotice,t]);
   const availableRefs=unmatched.filter(row=>probeResults[row.id]?.status==="available");
+  const availableCount=new Set([...availableRefs.map(row=>row.id),...localCandidates.filter(app=>!!app.storeId&&probeResults[app.storeId]?.status==="available").map(app=>app.storeId)]).size;
+  const hasAccessCandidates=unmatched.length>0||localCandidates.some(app=>!!app.storeId);
   const shownReferences=(availableOnly?availableRefs:unmatched).filter(row=>!onlyMissing||!deviceApps?.some(app=>app.storeId===row.id));
   const shownReferenceCount=referenceGroup==="all"&&!searchTerm?referenceLimit:shownReferences.length;
+  const shownLocalCandidates=(!onlyMissing&&(referenceGroup!=="all"||!!searchTerm)?localCandidates:[]).filter(app=>!availableOnly||!!app.storeId&&probeResults[app.storeId]?.status==="available");
   const referenceApp=(id:string,name:string,bundleId:string|null=null):PurchasedApp=>({id,name,bundleId,version:null,purchaseDate:null,kind:"iphone",referenceOnly:true,iconUrl:probeResults[id]?.iconUrl||deviceArtwork[id]||publicArtwork[id]});
   const resumeProbe=()=>{setScanError("");setScanPaused(false);setScanGeneration(n=>n+1);};
   const retryUnknown=()=>{for(const id of scanIds){if(probeRef.current[id]?.status==="unknown")delete probeRef.current[id];}probeRef.current={...probeRef.current};setProbeResults(probeRef.current);resumeProbe();};
@@ -431,10 +443,17 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthSta
       <button disabled={busy || checking || queueActive || choosing || scanRunning} onClick={load}><FiUpload aria-hidden="true"/> {t("purchase_history.import")}</button>
     </header>
     <div className="purchase-history-account">
-      {checking ? <p role="status">{t("purchase_history.connecting")}</p> : account ? <div className="purchase-history-account-row">
-        <div><strong>{t("purchase_history.account_connected")}</strong><p>{account}</p></div>
-        <button type="button" disabled={busy || checking || queueActive || choosing || scanRunning} onClick={() => refreshLive(1)}>{t("purchase_history.load_live")}</button>
-        <button type="button" disabled={busy || checking || queueActive || choosing || scanRunning} onClick={logout}>{t("purchase_history.logout")}</button>
+      {checking ? <p role="status">{t("purchase_history.connecting")}</p> : account ? <div className="purchase-history-account-row store-session-card">
+        <div className="store-session-info"><span className="store-session-check"><FiCheckCircle aria-hidden="true"/></span><div className="store-session-copy"><strong>{t("purchase_history.account_connected")}</strong><p>{account}</p></div></div>
+        <div className={"store-session-device "+deviceConnection}>
+          <span className="store-session-device-icon">{device?.productType?.startsWith("iPad")?<FiTablet aria-hidden="true"/>:<FiSmartphone aria-hidden="true"/>}</span>
+          <div className="store-session-copy">
+            {device&&<><strong>{deviceModelName(device.productType)??device.name}</strong><p>{[deviceModelName(device.productType)&&device.name!==deviceModelName(device.productType)?device.name:null,(device.productType?.startsWith("iPad")?"iPadOS":"iOS")+" "+device.version,device.connectionType==="Network"?"Wi-Fi":device.connectionType==="USB"?"USB":null].filter(Boolean).join(" · ")}</p></>}
+            <span className="store-device-state" role="status">{deviceConnection==="connected"?<FiCheckCircle aria-hidden="true"/>:deviceConnection==="disconnected"||deviceConnection==="unknown"?<FiAlertCircle aria-hidden="true"/>:null}{t(deviceConnection==="disconnected"&&device?.productType?.startsWith("iPad")?"purchase_history.device_disconnected_ipad":"purchase_history.device_"+deviceConnection)}</span>
+          </div>
+        </div>
+        <div className="store-session-actions"><button type="button" disabled={busy || checking || queueActive || choosing || scanRunning} onClick={() => refreshLive(1)}>{t("purchase_history.load_live")}</button>
+        <button type="button" disabled={busy || checking || queueActive || choosing || scanRunning} onClick={logout}>{t("purchase_history.logout")}</button></div>
       </div> : <form onSubmit={login} autoComplete="off">
         <h3>{t("purchase_history.sign_in")}</h3>
         <p>{t(twoFactor ? "purchase_history.second_factor_notice" : "purchase_history.session_notice")}</p>
@@ -485,21 +504,21 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthSta
         {referenceGroups.map(g=><button type="button" className={referenceGroup===g?"selected":""} aria-pressed={referenceGroup===g} key={g} onClick={()=>{setReferenceGroup(g);setGenre("");setReferenceLimit(24);setScanAll(false);}}>{t("reference_catalog."+g)}</button>)}
       </div>
       <div className="catalog-controls catalog-library-controls"><div className="catalog-filter-group"><label className="catalog-genre-control"><span>{t("versions.category")}</span><select value={genre} onChange={e=>setGenre(e.target.value)}><option value="">{t("versions.all_categories")}</option>{genres.map(g=><option key={g}>{g}</option>)}</select></label>
-        {source==="live"&&account&&unmatched.length>0&&<button type="button" className={"catalog-availability-filter"+(availableOnly?" selected":"")} aria-pressed={availableOnly} onClick={()=>setAvailableOnly(v=>!v)}><FiFilter aria-hidden="true"/><span>{t("reference_catalog.available_only")}</span><span className="catalog-filter-count">{availableRefs.length}</span>{availableOnly&&<FiCheckCircle aria-hidden="true"/>}</button>}
+        {source==="live"&&account&&hasAccessCandidates&&<button type="button" className={"catalog-availability-filter"+(availableOnly?" selected":"")} aria-pressed={availableOnly} onClick={()=>setAvailableOnly(v=>!v)}><FiFilter aria-hidden="true"/><span>{t("reference_catalog.available_only")}</span><span className="catalog-filter-count">{availableCount}</span>{availableOnly&&<FiCheckCircle aria-hidden="true"/>}</button>}
       </div>{source==="live"&&hasMore&&!loadingAll&&<button disabled={busy||queueActive} onClick={()=>{autoLoaded.current=true;void loadAll();}}>{t("versions.load_all")}</button>}{loadingAll&&<button onClick={()=>{loadAllStop.current=true;}}>{t("common.cancel")}</button>}</div>
       <p role="status" className="installed-apps-summary">{t(source==="live"?"reference_catalog.purchase_count":"installed_apps.count", { shown: filtered.length, total: apps.length })}
         {source === "live" && " · " + t("purchase_history.live_total", { loaded: apps.length, total })}
+        {(shownReferences.length>0||shownLocalCandidates.length>0)&&" · "+t("reference_catalog.result_count",{count:filtered.length+Math.min(shownReferences.length,shownReferenceCount)+shownLocalCandidates.length})}
       </p>
       {source==="live"&&apps.length<total&&<div className="catalog-history-progress" role="status"><p>{t(loadingAll?"reference_catalog.loading_all":"reference_catalog.partial",{loaded:apps.length,total})}</p><progress max={Math.max(total,1)} value={Math.min(apps.length,total)}/></div>}
-      {filtered.length === 0 && shownReferences.length===0 && !scanRunning && <p>{t(availableOnly&&unmatched.length>0&&!scanFinished?"reference_catalog.waiting_results":source==="live"&&apps.length<total?"reference_catalog.search_incomplete":"installed_apps.empty")}</p>}
-      {source==="live"&&account&&unmatched.length>0&&<section className={"catalog-access-status"+(scanFinished?" complete":"")} aria-label={t("reference_catalog.auto_title")}>
+      {source==="live"&&account&&hasAccessCandidates&&<section className={"catalog-access-status"+(scanFinished?" complete":"")} aria-label={t("reference_catalog.auto_title")}>
         <div className="catalog-scan-heading">
           <div className="catalog-scan-identity">
             <span className="catalog-scan-icon">{scanFinished?<FiCheckCircle aria-hidden="true"/>:scanRunning?<FiRefreshCw className="catalog-spin" aria-hidden="true"/>:<FiSearch aria-hidden="true"/>}</span>
             <div className="catalog-scan-copy"><strong>{t("reference_catalog.auto_title")}</strong><span>{t(scanFinished?"reference_catalog.scan_complete":scanPaused?"reference_catalog.scan_paused":scanRunning?"reference_catalog.scan_running":scanIds.length?"reference_catalog.scan_waiting":"reference_catalog.select_collection")}</span></div>
           </div>
           <div className="catalog-scan-actions">
-            <span className="catalog-scan-found"><FiCheckCircle aria-hidden="true"/>{t("reference_catalog.found_count",{count:availableRefs.length})}</span>
+            <span className="catalog-scan-found"><FiCheckCircle aria-hidden="true"/>{t("reference_catalog.found_count",{count:availableCount})}</span>
             {scanRunning?<button type="button" onClick={()=>setScanPaused(true)}><FiPause aria-hidden="true"/>{t("reference_catalog.pause")}</button>:scanPaused&&!scanFinished?<button type="button" onClick={resumeProbe}><FiPlay aria-hidden="true"/>{t("reference_catalog.resume")}</button>:null}
             {referenceGroup==="all"&&!searchTerm&&!scanAll&&<button type="button" onClick={()=>{setScanAll(true);resumeProbe();}}>{t("reference_catalog.scan_all")}</button>}
             {scanIds.some(id=>probeResults[id]?.status==="unknown")&&!scanRunning&&<button type="button" onClick={retryUnknown}>{t("reference_catalog.retry_unknown")}</button>}
@@ -508,13 +527,14 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthSta
         {scanIds.length>0&&<div className="catalog-scan-progress"><div className="catalog-scan-numbers"><span>{t("reference_catalog.checked_count",{checked:scanDone,total:scanIds.length})}</span><strong>{scanPercent}%</strong></div><progress aria-label={t("reference_catalog.auto_title")} max={scanIds.length} value={scanDone}/></div>}
         {scanError&&<p role="status">{t("reference_catalog.scan_stopped")} ({scanError})</p>}
       </section>}
+      {filtered.length===0&&shownReferences.length===0&&shownLocalCandidates.length===0&&!scanRunning&&<p>{t(availableOnly&&hasAccessCandidates&&!scanFinished?"reference_catalog.waiting_results":source==="live"&&apps.length<total?"reference_catalog.search_incomplete":"installed_apps.empty")}</p>}
       <ul className="store-app-grid" aria-label={t("purchase_history.title")}>
         {filtered.map(app => <li key={appKey(app)} className="store-app-card">
           <div className="store-card-main">
           <AppIcon key={app.iconUrl ?? ""} app={app}/>
           <div className="installed-app-info">
             <strong>{app.name}</strong>
-            {source==="live"&&referenceById.has(app.id??"")&&<span className="catalog-owned">{t("versions.owned")}</span>}
+            {source==="live"&&<span className="catalog-owned">{t("versions.owned")}</span>}
             {referenceById.has(app.id??"")&&<span>{t("reference_catalog.alias",{name:referenceById.get(app.id??"")?.alias})}</span>}
             {app.artist && <span>{app.artist}</span>}
             {app.version && <span>{t("version")} {app.version}</span>}
@@ -531,18 +551,12 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthSta
               {mobileApp(app) && <button className="store-latest-download" disabled={!account||busy||checking||choosing||queue.some(job=>job.id===app.id&&(job.status==="queued"||job.status==="running"))} onClick={()=>void enqueue(app)}><FiDownload aria-hidden="true"/>{t("versions.download_latest")}</button>}
             </div>}
         </li>)}
-      </ul>
-      {source === "live" && hasMore && <div className="catalog-controls"><button type="button" disabled={busy || queueActive} onClick={() => refreshLive(page + 1)}>{t("purchase_history.more")}</button></div>}
-      {localCandidates.length>0&&(referenceGroup!=="all"||!!searchTerm)&&<section className="purchase-history-account"><h3>{t("reference_catalog.on_device")}</h3><p>{t("reference_catalog.device_notice")}</p><ul className="store-app-grid">{localCandidates.map(app=><li className="store-app-card" key={app.bundleId}><strong>{app.name}</strong><span>{app.bundleId}</span>{app.version&&<span>{t("version")} {app.version}</span>}{app.storeId?<><span>App Store ID: {app.storeId}</span><button disabled={!account||source!=="live"||busy||queueActive||choosing} onClick={()=>showReference(app.storeId!,app.name,app.bundleId)}>{t(probeResults[app.storeId]?.status==="available"?"versions.choose":"reference_catalog.check_versions")}</button>{probeResults[app.storeId]?.status==="available"&&<span className="catalog-owned">{t("reference_catalog.access_verified")}</span>}</>:<span>{t("reference_catalog.no_store_id")}</span>}</li>)}</ul></section>}
-      {shownReferences.length>0&&<section className="catalog-available">
-        <h3>{t(availableOnly?"reference_catalog.available_title":"reference_catalog.title")} · {shownReferences.length}</h3>
-        <p className="installed-apps-note">{t("reference_catalog.notice")}</p>
-        <ul className="store-app-grid">{shownReferences.slice(0,shownReferenceCount).map(row=>{
+        {shownReferences.slice(0,shownReferenceCount).map(row=>{
           const local=deviceApps?.find(app=>app.storeId===row.id);
           const app=referenceApp(row.id,row.alias,local?.bundleId??null);
           const result=probeResults[row.id];
           const latest=result?.versions.find(v=>v.latest);
-          return <li className="store-app-card" key={row.id}>
+          return <li className="store-app-card" key={"reference:"+row.id}>
             <div className="store-card-main"><AppIcon key={app.iconUrl??""} app={app}/><div className="installed-app-info"><strong>{row.alias}</strong>
               <span className={result?.status==="available"?"catalog-owned":""}>{t(result?.status==="available"?"reference_catalog.access_verified":result?.status==="denied"?"reference_catalog.denied":result?.status==="unknown"?"reference_catalog.unknown":"reference_catalog.pending")}</span>
               {result?.status==="available"&&<span>{latest?.displayVersion?"v"+latest.displayVersion+" · ":""}{t("versions.choose")}: {result.versions.length}</span>}
@@ -553,9 +567,25 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthSta
               {result?.status==="available"&&<button disabled={busy||queueActive||choosing} onClick={()=>void enqueue(app)}><FiDownload aria-hidden="true"/>{t("versions.download_latest")}</button>}
             </div>
           </li>;
-        })}</ul>
-        {shownReferences.length>shownReferenceCount&&<button onClick={()=>setReferenceLimit(n=>n+24)}>{t("reference_catalog.more")}</button>}
-      </section>}
+        })}
+        {shownLocalCandidates.map(local=>{
+          const app=referenceApp(local.storeId??"",local.name,local.bundleId);
+          const result=local.storeId?probeResults[local.storeId]:undefined;
+          return <li className="store-app-card" key={"device:"+local.bundleId}>
+            <div className="store-card-main"><AppIcon key={app.iconUrl??""} app={app}/><div className="installed-app-info"><strong>{local.name}</strong><span>{t("reference_catalog.on_device")}</span>
+              {local.version&&<span>{t("version")} {local.version}</span>}
+              <span className={result?.status==="available"?"catalog-owned":""}>{t(!local.storeId?"reference_catalog.no_store_id":result?.status==="available"?"reference_catalog.access_verified":result?.status==="denied"?"reference_catalog.denied":result?.status==="unknown"?"reference_catalog.unknown":"reference_catalog.pending")}</span>
+            </div></div>
+            <details className="store-card-details"><summary>{t("common.more_details")}</summary><span className="installed-app-bundle">{[local.bundleId,local.storeId?"App Store ID: "+local.storeId:null].filter(Boolean).join(" · ")}</span></details>
+            {local.storeId&&<div className="store-row-actions"><button disabled={!account||source!=="live"||busy||queueActive||choosing} onClick={()=>showReference(local.storeId!,local.name,local.bundleId)}><FiLayers aria-hidden="true"/>{t("versions.choose")}</button>
+              {result?.status==="available"&&<button disabled={busy||queueActive||choosing} onClick={()=>void enqueue(app)}><FiDownload aria-hidden="true"/>{t("versions.download_latest")}</button>}
+            </div>}
+          </li>;
+        })}
+      </ul>
+      {source==="live"&&hasMore&&<div className="catalog-controls"><button type="button" disabled={busy||queueActive} onClick={()=>refreshLive(page+1)}>{t("purchase_history.more")}</button></div>}
+      {shownReferences.length>shownReferenceCount&&<div className="catalog-controls"><button onClick={()=>setReferenceLimit(n=>n+24)}>{t("reference_catalog.more")}</button></div>}
+      {(shownReferences.length>0||shownLocalCandidates.length>0)&&<p className="installed-apps-note">{t("reference_catalog.notice")}{shownLocalCandidates.length>0&&" "+t("reference_catalog.device_notice")}</p>}
       <p className="installed-apps-note">{t(source === "live" ? "purchase_history.live_notice" : "purchase_history.imported_notice")}</p>
     </>}
     {versionApp && <VersionPicker key={versionApp.id} app={versionApp} initialProbe={versionApp.id?probeResults[versionApp.id]:undefined} lookUpVersions={lookUpVersions} onProbe={result=>{if(versionApp.id)rememberProbe(versionApp.id,result);}} onMetadata={meta=>{const id=versionApp.id;if(!id)return;const cached=probeRef.current[id];if(cached?.status==="available")rememberProbe(id,{...cached,versions:cached.versions.map(row=>row.id===meta.id?meta:row)});}} device={device} close={()=>setVersionApp(null)} onDownload={async(v)=>{await enqueue(versionApp,v);setVersionApp(null);}}/>}

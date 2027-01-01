@@ -570,3 +570,21 @@ button.ipa-primary:hover:not(:disabled) { background: linear-gradient(135deg,#08
 @media(max-width:760px) {
   .workspace .workspace-sidebar {width:100%;flex:auto;}
 }
+
+/* iOSBox notification center */
+.notification-anchor{position:relative;display:flex;flex:none}
+.notification-bell{position:relative;min-width:2.55rem;justify-content:center;min-height:2.35rem}
+.notification-bell svg{width:1.13rem;height:1.13rem}
+.notice-count{position:absolute;top:-.32rem;right:-.32rem;min-width:1.14rem;height:1.14rem;padding:0 .24rem;display:grid;place-items:center;border-radius:1rem;background:var(--accent);color:white;font-weight:700;font-size:.7rem;line-height:1;border:1px solid var(--surface)}
+.notification-panel{position:absolute;top:calc(100% + .65rem);right:0;width:min(23rem,calc(100vw - 2rem));background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:1rem;box-shadow:0 12px 35px #0005;padding:.75rem;z-index:10;text-align:left}
+.notification-heading{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.1rem .25rem .55rem}
+.notification-heading button{font-size:.76rem;padding:.35rem .65rem;border-radius:.5rem}
+.notification-empty{margin:.5rem .3rem;color:var(--muted);font-size:.85rem}
+.notification-list{max-height:min(22rem,65vh);overflow-y:auto;display:flex;flex-direction:column;gap:.35rem}
+.notification-row{display:flex;align-items:flex-start;gap:.65rem;background:var(--subtle);border-radius:.7rem;padding:.65rem}
+.notification-icon{color:var(--blue);flex:none;font-size:1.1rem;line-height:1}
+.notification-row.success .notification-icon{color:#23a765}
+.notification-row.warning .notification-icon{color:var(--danger)}
+.notification-copy{display:grid;gap:.15rem;min-width:0;overflow-wrap:anywhere;font-size:.85rem}
+.notification-copy small,.notification-copy time{color:var(--muted);font-size:.75rem}
+@media(max-width:680px){.notification-panel{position:fixed;top:5.5rem;left:.75rem;right:.75rem;width:auto}}

@@ -158,3 +158,24 @@
 .catalog-quick-filters button {min-height:34px;}
 
 .version-metadata-progress{display:flex;align-items:center;gap:.45rem;color:var(--muted);font-size:.8rem;}.version-metadata-actions{justify-content:flex-start;gap:.5rem;}
+
+
+/* App Store account and selected-device connection are independent statuses. */
+.purchase-history-account .store-session-card {gap:.8rem 1.15rem;align-items:center;}
+.purchase-history-account .store-session-card > .store-session-info,
+.purchase-history-account .store-session-card > .store-session-device {display:flex;align-items:center;gap:.65rem;flex:1 1 13.5rem;min-width:0;}
+.store-session-check,.store-session-device-icon {display:grid;place-items:center;flex:none;width:2.6rem;height:2.6rem;border-radius:11px;font-size:1.28rem;}
+.store-session-check {color:#177b48;background:color-mix(in srgb,#22a66c 14%,var(--surface));}
+.store-session-device-icon {color:var(--blue);background:var(--soft);}
+.store-session-copy {min-width:0;display:grid;gap:.15rem;overflow-wrap:anywhere;}
+.store-session-copy strong {font-size:.92rem;line-height:1.25;}
+.purchase-history-account .store-session-copy p {margin:0;color:var(--muted);font-size:.8rem;line-height:1.4;}
+.store-device-state {display:flex;align-items:center;gap:.25rem;font-size:.76rem;line-height:1.3;color:var(--muted);}
+.store-device-state svg {flex:none;}
+.store-session-device.connected .store-device-state {color:#177b48;}
+.store-session-device.disconnected .store-device-state {color:var(--danger);font-weight:650;}
+.store-session-device.disconnected .store-session-device-icon {color:var(--danger);background:color-mix(in srgb,var(--danger) 11%,var(--surface));}
+.purchase-history-account .store-session-card > .store-session-actions {flex:0 1 auto;display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;}
+:root[data-theme="dark"] .store-session-check,:root[data-theme="dark"] .store-session-device.connected .store-device-state {color:#75d8a6;}
+@media(prefers-color-scheme:dark) {:root:not([data-theme="light"]) .store-session-check,:root:not([data-theme="light"]) .store-session-device.connected .store-device-state {color:#75d8a6;}}
+@media(max-width:900px){.purchase-history-account .store-session-card > .store-session-actions {flex:1 1 100%;}}

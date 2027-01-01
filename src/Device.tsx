@@ -22,10 +22,14 @@ export const Device = ({
   selectedDevice,
   setSelectedDevice,
   registerRefresh,
+  onPairingRequest,
+  onDeviceLost,
 }: {
   selectedDevice: DeviceInfo | null;
   setSelectedDevice: (device: DeviceInfo | null) => void;
   registerRefresh?: (fn?: () => void) => void;
+  onPairingRequest?: () => void;
+  onDeviceLost?: (device:DeviceInfo) => void;
 }) => {
   const { t } = useTranslation();
   const [devices, setDevices] = useState<DeviceInfo[]>([]);
@@ -33,6 +37,8 @@ export const Device = ({
   const [waitingToPair, setWaitingToPair] = useState<DeviceInfo | null>(null);
   const [showPairingModal, setShowPairingModal] = useState(false);
 
+  const selectedDeviceRef=useRef(selectedDevice);
+  selectedDeviceRef.current=selectedDevice;
   const listingDevices = useRef<boolean>(false);
   const pairingRequestId = useRef<number>(0);
   const pairingModalTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -63,6 +69,7 @@ export const Device = ({
         pairingModalTimer.current = setTimeout(() => {
           if (pairingRequestId.current === requestId) {
             setShowPairingModal(true);
+            onPairingRequest?.();
           }
         }, 100);
       }
@@ -91,7 +98,7 @@ export const Device = ({
           setWaitingToPair(null);
         });
     },
-    [clearPairingModalTimer, setSelectedDevice, t],
+    [clearPairingModalTimer, setSelectedDevice, t, onPairingRequest],
   );
 
   const loadDevices = useCallback(async () => {
@@ -113,11 +120,13 @@ export const Device = ({
         }
 
         setDevices(devices);
+        const selectedDevice=selectedDeviceRef.current;
         if (selectedDevice) {
           const stillAvailable = devices.find(
             (d) => d.id === selectedDevice.id,
           );
           if (!stillAvailable) {
+            if(results.every(result=>"Ok" in result))onDeviceLost?.(selectedDevice);
             selectDevice(null);
           }
         }
@@ -158,7 +167,7 @@ export const Device = ({
       },
       error: (e) => err(t("device.unable_load_devices_prefix"), e),
     });
-  }, [setDevices, selectDevice, t]);
+  }, [setDevices, selectDevice, t, onDeviceLost]);
   useEffect(() => {
     loadDevices();
   }, [loadDevices]);

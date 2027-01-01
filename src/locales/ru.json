@@ -389,7 +389,13 @@
     "auth_connected": "App Store подключён",
     "auth_verify": "Требуется код App Store",
     "auth_required": "Требуется вход App Store",
-    "apple_response": "App Store не вернул корректный ответ. Подождите немного и попробуйте войти снова."
+    "apple_response": "App Store не вернул корректный ответ. Подождите немного и попробуйте войти снова.",
+    "device_connected": "Устройство подключено",
+    "device_disconnected": "Телефон отключён",
+    "device_checking": "Проверяем подключение…",
+    "device_unknown": "Не удалось проверить подключение",
+    "device_unselected": "Устройство не выбрано",
+    "device_disconnected_ipad": "iPad отключён"
   },
   "backup": {
     "title": "Резервные копии iPhone",
@@ -497,6 +503,7 @@
     "save": "Сохранить документы"
   },
   "reference_catalog": {
+    "result_count": "Результатов: {{count}}",
     "group": "Подборки",
     "all": "Все",
     "sber": "Сбер",
@@ -561,5 +568,17 @@
     "checked_count": "Проверено {{checked}} из {{total}}",
     "purchase_count": "Покупки: {{shown}} из {{total}}",
     "waiting_results": "Доступные приложения появятся после проверки."
+  },
+  "notifications": {
+    "title": "Уведомления",
+    "clear": "Очистить",
+    "empty": "Пока нет уведомлений",
+    "pairing": "Запрос подключения устройства",
+    "pairing_detail": "Подтвердите доверие на iPhone или iPad, если появится запрос.",
+    "store_connected": "Вход в App Store выполнен",
+    "download_done": "IPA скачан",
+    "download_failed": "Не удалось скачать IPA",
+    "scan_done": "Проверка доступности завершена",
+    "scan_detail": "Проверено: {{checked}} · Версии найдены: {{available}} · Не уточнено: {{unknown}}"
   }
 }
