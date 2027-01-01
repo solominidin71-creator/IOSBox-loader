@@ -544,6 +544,14 @@
     "pending": "Доступность ещё не проверена",
     "available_only": "Только доступные",
     "unavailable_title": "Нет доступных версий для этого Apple ID",
-    "select_collection": "Выберите подборку для автоматической проверки"
+    "select_collection": "Выберите подборку для автоматической проверки",
+    "scan_complete": "Проверка завершена",
+    "scan_running": "Проверяем приложения через Apple",
+    "scan_paused": "Проверка на паузе",
+    "scan_waiting": "Ожидаем продолжения проверки",
+    "found_count": "Доступно: {{count}}",
+    "checked_count": "Проверено {{checked}} из {{total}}",
+    "purchase_count": "Покупки: {{shown}} из {{total}}",
+    "waiting_results": "Доступные приложения появятся после проверки."
   }
 }

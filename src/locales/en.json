@@ -545,6 +545,14 @@
     "pending": "Not checked yet",
     "available_only": "Available only",
     "unavailable_title": "No versions available for this Apple ID",
-    "select_collection": "Choose a collection to check automatically"
+    "select_collection": "Choose a collection to check automatically",
+    "scan_complete": "Check finished",
+    "scan_running": "Checking apps with Apple",
+    "scan_paused": "Check paused",
+    "scan_waiting": "Waiting to resume checking",
+    "found_count": "Available: {{count}}",
+    "checked_count": "Checked {{checked}} of {{total}}",
+    "purchase_count": "Purchases: {{shown}} of {{total}}",
+    "waiting_results": "Available apps will appear after checking."
   }
 }

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ask, open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { FiBookOpen, FiUpload, FiSearch, FiRefreshCw, FiDownload, FiSmartphone, FiGlobe, FiLayers } from "react-icons/fi";
+import { FiBookOpen, FiUpload, FiSearch, FiRefreshCw, FiDownload, FiSmartphone, FiGlobe, FiLayers, FiCheckCircle, FiFilter, FiPause, FiPlay } from "react-icons/fi";
 import { useTranslation } from "react-i18next";
 import type { DeviceInfo } from "../Device";
 import "./InstalledApps.css";
@@ -388,6 +388,8 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthSta
     return()=>{active=false;urls.forEach(url=>URL.revokeObjectURL(url));};
   },[device?.udid,deviceApps,visible]);
   const scanDone=scanIds.filter(id=>!!probeResults[id]).length;
+  const scanFinished=scanIds.length>0&&scanDone===scanIds.length;
+  const scanPercent=scanIds.length?Math.round(scanDone*100/scanIds.length):0;
   useEffect(()=>{
     if(!visible||!account||source!=="live"||checking||busy||loadingAll||queueActive||choosing||versionApp||installChoice||scanPaused||!scanIds.some(id=>!probeRef.current[id]))return;
     let cancelled=false;
@@ -482,19 +484,29 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthSta
       <div className="catalog-quick-filters" role="group" aria-label={t("reference_catalog.group")}>
         {referenceGroups.map(g=><button type="button" className={referenceGroup===g?"selected":""} aria-pressed={referenceGroup===g} key={g} onClick={()=>{setReferenceGroup(g);setGenre("");setReferenceLimit(24);setScanAll(false);}}>{t("reference_catalog."+g)}</button>)}
       </div>
-      <div className="catalog-controls"><label>{t("versions.category")} <select value={genre} onChange={e=>setGenre(e.target.value)}><option value="">{t("versions.all_categories")}</option>{genres.map(g=><option key={g}>{g}</option>)}</select></label>{source==="live"&&hasMore&&!loadingAll&&<button disabled={busy||queueActive} onClick={()=>{autoLoaded.current=true;void loadAll();}}>{t("versions.load_all")}</button>}{loadingAll&&<button onClick={()=>{loadAllStop.current=true;}}>{t("common.cancel")}</button>}</div>
-      <p role="status" className="installed-apps-summary">{t("installed_apps.count", { shown: filtered.length, total: apps.length })}
+      <div className="catalog-controls catalog-library-controls"><div className="catalog-filter-group"><label>{t("versions.category")} <select value={genre} onChange={e=>setGenre(e.target.value)}><option value="">{t("versions.all_categories")}</option>{genres.map(g=><option key={g}>{g}</option>)}</select></label>
+        {source==="live"&&account&&unmatched.length>0&&<button type="button" className={"catalog-availability-filter"+(availableOnly?" selected":"")} aria-pressed={availableOnly} onClick={()=>setAvailableOnly(v=>!v)}><FiFilter aria-hidden="true"/><span>{t("reference_catalog.available_only")}</span><span className="catalog-filter-count">{availableRefs.length}</span>{availableOnly&&<FiCheckCircle aria-hidden="true"/>}</button>}
+      </div>{source==="live"&&hasMore&&!loadingAll&&<button disabled={busy||queueActive} onClick={()=>{autoLoaded.current=true;void loadAll();}}>{t("versions.load_all")}</button>}{loadingAll&&<button onClick={()=>{loadAllStop.current=true;}}>{t("common.cancel")}</button>}</div>
+      <p role="status" className="installed-apps-summary">{t(source==="live"?"reference_catalog.purchase_count":"installed_apps.count", { shown: filtered.length, total: apps.length })}
         {source === "live" && " · " + t("purchase_history.live_total", { loaded: apps.length, total })}
       </p>
       {source==="live"&&apps.length<total&&<div className="catalog-history-progress" role="status"><p>{t(loadingAll?"reference_catalog.loading_all":"reference_catalog.partial",{loaded:apps.length,total})}</p><progress max={Math.max(total,1)} value={Math.min(apps.length,total)}/></div>}
-      {filtered.length === 0 && shownReferences.length===0 && !scanRunning && <p>{t(source==="live"&&apps.length<total?"reference_catalog.search_incomplete":"installed_apps.empty")}</p>}
-      {source==="live"&&account&&unmatched.length>0&&<section className="catalog-access-status">
-        <div className="catalog-controls"><strong>{t("reference_catalog.auto_title")}</strong><span>{scanIds.length?t("reference_catalog.auto_progress",{checked:scanDone,total:scanIds.length,available:availableRefs.length}):t("reference_catalog.select_collection")}</span>
-          {scanRunning?<button onClick={()=>setScanPaused(true)}>{t("reference_catalog.pause")}</button>:scanPaused?<button onClick={resumeProbe}>{t("reference_catalog.resume")}</button>:null}
-          {referenceGroup==="all"&&!searchTerm&&!scanAll&&<button onClick={()=>{setScanAll(true);resumeProbe();}}>{t("reference_catalog.scan_all")}</button>}
-          {scanIds.some(id=>probeResults[id]?.status==="unknown")&&!scanRunning&&<button onClick={retryUnknown}>{t("reference_catalog.retry_unknown")}</button>}
-          <label className="installed-apps-filter"><input type="checkbox" checked={availableOnly} onChange={e=>setAvailableOnly(e.target.checked)}/>{t("reference_catalog.available_only")}</label>
-        </div>{scanIds.length>0&&<progress max={scanIds.length} value={scanDone} />}{scanError&&<p role="status">{t("reference_catalog.scan_stopped")} ({scanError})</p>}
+      {filtered.length === 0 && shownReferences.length===0 && !scanRunning && <p>{t(availableOnly&&unmatched.length>0&&!scanFinished?"reference_catalog.waiting_results":source==="live"&&apps.length<total?"reference_catalog.search_incomplete":"installed_apps.empty")}</p>}
+      {source==="live"&&account&&unmatched.length>0&&<section className={"catalog-access-status"+(scanFinished?" complete":"")} aria-label={t("reference_catalog.auto_title")}>
+        <div className="catalog-scan-heading">
+          <div className="catalog-scan-identity">
+            <span className="catalog-scan-icon">{scanFinished?<FiCheckCircle aria-hidden="true"/>:scanRunning?<FiRefreshCw className="catalog-spin" aria-hidden="true"/>:<FiSearch aria-hidden="true"/>}</span>
+            <div className="catalog-scan-copy"><strong>{t("reference_catalog.auto_title")}</strong><span>{t(scanFinished?"reference_catalog.scan_complete":scanPaused?"reference_catalog.scan_paused":scanRunning?"reference_catalog.scan_running":scanIds.length?"reference_catalog.scan_waiting":"reference_catalog.select_collection")}</span></div>
+          </div>
+          <div className="catalog-scan-actions">
+            <span className="catalog-scan-found"><FiCheckCircle aria-hidden="true"/>{t("reference_catalog.found_count",{count:availableRefs.length})}</span>
+            {scanRunning?<button type="button" onClick={()=>setScanPaused(true)}><FiPause aria-hidden="true"/>{t("reference_catalog.pause")}</button>:scanPaused&&!scanFinished?<button type="button" onClick={resumeProbe}><FiPlay aria-hidden="true"/>{t("reference_catalog.resume")}</button>:null}
+            {referenceGroup==="all"&&!searchTerm&&!scanAll&&<button type="button" onClick={()=>{setScanAll(true);resumeProbe();}}>{t("reference_catalog.scan_all")}</button>}
+            {scanIds.some(id=>probeResults[id]?.status==="unknown")&&!scanRunning&&<button type="button" onClick={retryUnknown}>{t("reference_catalog.retry_unknown")}</button>}
+          </div>
+        </div>
+        {scanIds.length>0&&<div className="catalog-scan-progress"><div className="catalog-scan-numbers"><span>{t("reference_catalog.checked_count",{checked:scanDone,total:scanIds.length})}</span><strong>{scanPercent}%</strong></div><progress aria-label={t("reference_catalog.auto_title")} max={scanIds.length} value={scanDone}/></div>}
+        {scanError&&<p role="status">{t("reference_catalog.scan_stopped")} ({scanError})</p>}
       </section>}
       <ul className="store-app-grid" aria-label={t("purchase_history.title")}>
         {filtered.map(app => <li key={appKey(app)} className="store-app-card">
@@ -523,7 +535,7 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthSta
       {source === "live" && hasMore && <div className="catalog-controls"><button type="button" disabled={busy || queueActive} onClick={() => refreshLive(page + 1)}>{t("purchase_history.more")}</button></div>}
       {localCandidates.length>0&&(referenceGroup!=="all"||!!searchTerm)&&<section className="purchase-history-account"><h3>{t("reference_catalog.on_device")}</h3><p>{t("reference_catalog.device_notice")}</p><ul className="store-app-grid">{localCandidates.map(app=><li className="store-app-card" key={app.bundleId}><strong>{app.name}</strong><span>{app.bundleId}</span>{app.version&&<span>{t("version")} {app.version}</span>}{app.storeId?<><span>App Store ID: {app.storeId}</span><button disabled={!account||source!=="live"||busy||queueActive||choosing} onClick={()=>showReference(app.storeId!,app.name,app.bundleId)}>{t(probeResults[app.storeId]?.status==="available"?"versions.choose":"reference_catalog.check_versions")}</button>{probeResults[app.storeId]?.status==="available"&&<span className="catalog-owned">{t("reference_catalog.access_verified")}</span>}</>:<span>{t("reference_catalog.no_store_id")}</span>}</li>)}</ul></section>}
       {shownReferences.length>0&&<section className="catalog-available">
-        <h3>{t("reference_catalog.title")} · {shownReferences.length}</h3>
+        <h3>{t(availableOnly?"reference_catalog.available_title":"reference_catalog.title")} · {shownReferences.length}</h3>
         <p className="installed-apps-note">{t("reference_catalog.notice")}</p>
         <ul className="store-app-grid">{shownReferences.slice(0,shownReferenceCount).map(row=>{
           const local=deviceApps?.find(app=>app.storeId===row.id);
