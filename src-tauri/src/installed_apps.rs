@@ -11,11 +11,28 @@ use crate::{
 #[serde(rename_all = "camelCase")]
 pub struct InstalledApp {
     bundle_id: String,
+    store_id: Option<String>,
     name: String,
     version: Option<String>,
     build: Option<String>,
     offloaded: Option<bool>,
     backup_eligible: Option<bool>,
+}
+
+// Only a positive numeric item ID reported by the device; never infer it from a name.
+fn store_item_id(info: &plist::Dictionary) -> Option<String> {
+    fn parse(value: &plist::Value) -> Option<String> {
+        let n = value.as_unsigned_integer().or_else(|| value.as_string()?.parse::<u64>().ok())?;
+        (n > 0 && n <= i64::MAX as u64).then(|| n.to_string())
+    }
+    if let Some(raw) = info.get("iTunesMetadata") {
+        let decoded = raw.as_data().filter(|data|data.len() <= 2*1024*1024)
+            .and_then(|data|plist::Value::from_reader(std::io::Cursor::new(data)).ok());
+        if let Some(meta) = raw.as_dictionary().or_else(||decoded.as_ref().and_then(|v|v.as_dictionary())) {
+            if let Some(id) = meta.get("itemId").or_else(||meta.get("itemID")).and_then(parse) { return Some(id); }
+        }
+    }
+    info.get("StoreItemID").and_then(parse)
 }
 
 // Read metadata only; do not read app files or modify the device.
@@ -59,6 +76,7 @@ pub async fn list_installed_apps(
             name: string("CFBundleDisplayName")
                 .or_else(|| string("CFBundleName"))
                 .unwrap_or_else(|| bundle_id.clone()),
+            store_id: store_item_id(info),
             bundle_id,
             version: string("CFBundleShortVersionString"),
             build: string("CFBundleVersion"),
@@ -243,6 +261,17 @@ pub(crate) async fn export_documents_impl(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn reads_only_explicit_store_id() {
+        let mut info=plist::Dictionary::new();
+        let mut meta=plist::Dictionary::new();
+        meta.insert("itemId".into(),plist::Value::Integer(492224193u64.into()));
+        info.insert("iTunesMetadata".into(),plist::Value::Dictionary(meta));
+        assert_eq!(store_item_id(&info).as_deref(),Some("492224193"));
+        info.clear();
+        info.insert("CFBundleName".into(),"Example bank".into());
+        assert_eq!(store_item_id(&info),None);
+    }
     #[test]
     fn rejects_unsafe_export_names() {
         for name in ["..", "a/b", "a\\b", "C:foo", "CON.txt", "a.", "x ", "LPT1"] {

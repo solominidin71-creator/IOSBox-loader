@@ -499,7 +499,7 @@
     "alfa": "Alfa",
     "other": "Other",
     "title": "App reference directory",
-    "notice": "Third-party App Store ID directory. These entries are not found in loaded history; ownership and availability are unverified. Reference names do not verify the publisher.",
+    "notice": "App Store ID directory. These entries are not in the loaded history. Select Check versions to ask Apple about access. Reference names do not verify the publisher.",
     "more": "Show more",
     "matched": "Found in history",
     "alias": "Reference name: {{name}}",
@@ -524,6 +524,13 @@
     "search": "Name, developer, App Store ID, bundle ID or link",
     "loading_all": "Loading all purchases: {{loaded}} of {{total}}",
     "partial": "History is incomplete: {{loaded}} of {{total}}. Resume to search all purchases.",
-    "search_incomplete": "No matches in the loaded portion of your purchases yet."
+    "search_incomplete": "No matches in the loaded portion of your purchases yet.",
+    "check_versions": "Check versions",
+    "on_device": "Found on iPhone",
+    "device_notice": "Installation on the device does not prove a license for this Apple ID. Availability is checked with Apple.",
+    "no_store_id": "The iPhone did not report an App Store ID; checking by name is unreliable.",
+    "access_verified": "Apple returned available versions",
+    "access_unverified": "Checking access for the current Apple ID",
+    "license_required": "Apple did not confirm a license for this app on the current account."
   }
 }

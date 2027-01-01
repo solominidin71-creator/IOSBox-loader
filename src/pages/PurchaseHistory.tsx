@@ -9,7 +9,9 @@ import "./InstalledApps.css";
 import { Modal } from "../components/Modal";
 import { referenceCatalog, referenceById, referenceGroups, collectionFor } from "../data/referenceCatalog";
 
+type DeviceApp = {bundleId:string;storeId?:string|null;name:string;version?:string|null};
 type PurchasedApp = {
+  referenceOnly?:boolean;
   id: string | null;
   bundleId: string | null;
   name: string;
@@ -77,9 +79,11 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthSta
   const [error, setError] = useState("");
   const [diagnostic, setDiagnostic] = useState("");
   useEffect(() => { onAuthState({accountKey:primaryEmail ?? "",status:checking || busy && !account && !twoFactor ? "connecting" : account ? "connected" : twoFactor ? "verify" : "required"}); }, [primaryEmail, checking, busy, account, twoFactor, onAuthState]);
-  const [comparison, setComparison] = useState<{ udid: string; installed: Set<string> } | null>(null);
+  const [comparison, setComparison] = useState<{ udid: string; installed: Set<string>; apps: DeviceApp[] } | null>(null);
   const [onlyMissing, setOnlyMissing] = useState(false);
   const installed = comparison?.udid === device?.udid ? comparison?.installed : undefined;
+  const deviceApps = comparison?.udid === device?.udid ? comparison?.apps : undefined;
+  const checkedDevice=useRef("");
   const genres=useMemo(()=>Array.from(new Set((apps??[]).map(app=>app.genre).filter((g):g is string=>!!g))).sort((a,b)=>a.localeCompare(b)),[apps]);
   const searchTerm = useMemo(() => {const term=query.trim(); const urlId=term.match(/^https?:\/\/apps\.apple\.com\/[^\s]*\/id(\d+)(?:[?#/]|$)/i);return (urlId?.[1]??term).toLocaleLowerCase();},[query]);
   const filtered = useMemo(() => (apps ?? []).filter(app =>
@@ -114,6 +118,7 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthSta
     });
     if (target === 1) {
       autoLoaded.current=false;
+      checkedDevice.current="";
       setOnlyMissing(false);
       setComparison(null);
     }
@@ -248,7 +253,7 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthSta
       setAccount(null);
       setCountry("");
       setQueue([]);
-      setVersionApp(null);setGenre("");
+      setVersionApp(null);setGenre("");checkedDevice.current="";
       setApps(null);
       setPage(0);
       setTotal(0);
@@ -287,12 +292,32 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthSta
     setComparison(null);
     setOnlyMissing(false);
     try {
-      const list = await invoke<{bundleId: string}[]>("list_installed_apps", { expectedUdid: device.udid });
-      setComparison({ udid: device.udid, installed: new Set(list.map(app => app.bundleId)) });
+      const list = await invoke<DeviceApp[]>("list_installed_apps", { expectedUdid: device.udid });
+      setComparison({ udid: device.udid, installed: new Set(list.map(app => app.bundleId)), apps:list });
     } catch { setError(t("installed_apps.error")); }
     finally { setBusy(false); }
   };
 
+  useEffect(()=>{
+    if(!visible||!device||!account||checking||busy||loadingAll||queueActive||versionApp||checkedDevice.current===device.udid)return;
+    checkedDevice.current=device.udid;
+    let active=true;
+    let completed=false;
+    invoke<DeviceApp[]>("list_installed_apps",{expectedUdid:device.udid}).then(list=>{
+        completed=true;
+        if(active)setComparison({udid:device.udid,installed:new Set(list.map(app=>app.bundleId)),apps:list});
+    }).catch(()=>{completed=true;});
+    return()=>{active=false;if(!completed&&checkedDevice.current===device.udid)checkedDevice.current="";};
+  },[visible,device?.udid,account,checking,busy,loadingAll,queueActive,versionApp]);
+  const showReference=(id:string,name:string,bundleId:string|null=null)=>{
+    if(!account||source!=="live"||busy||queueActive||choosing)return;
+    setVersionApp({id,name,bundleId,version:null,purchaseDate:null,kind:"iphone",referenceOnly:true});
+  };
+  const loadedIds=new Set((apps??[]).map(app=>app.id));
+  const loadedBundles=new Set((apps??[]).map(app=>app.bundleId));
+  const localCandidates=(deviceApps??[]).filter(app=>!loadedBundles.has(app.bundleId)&&(!app.storeId||!loadedIds.has(app.storeId))&&
+      (referenceGroup==="all"||collectionFor(app.storeId??null,app.name)===referenceGroup)&&
+      [app.name,app.bundleId,app.storeId,referenceById.get(app.storeId??"")?.alias].some(v=>v?.toLocaleLowerCase().includes(searchTerm)));
   return <section className="installed-apps purchase-history">
     <header className="installed-apps-header">
       <div>
@@ -386,7 +411,8 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthSta
         </li>)}
       </ul>
       {source === "live" && hasMore && <div className="catalog-controls"><button type="button" disabled={busy || queueActive} onClick={() => refreshLive(page + 1)}>{t("purchase_history.more")}</button></div>}
-      {unmatched.length>0&&<details className="purchase-history-help" open={referenceGroup!=="all"||!!searchTerm}><summary>{t("reference_catalog.title")} · {unmatched.length}</summary><p>{t("reference_catalog.notice")}</p><ul className="store-app-grid">{unmatched.slice(0,referenceLimit).map(row=><li className="store-app-card" key={row.id}><strong>{row.alias}</strong><span>App Store ID: {row.id}</span></li>)}</ul>{unmatched.length>referenceLimit&&<button onClick={()=>setReferenceLimit(n=>n+24)}>{t("reference_catalog.more")}</button>}</details>}
+      {localCandidates.length>0&&(referenceGroup!=="all"||!!searchTerm)&&<section className="purchase-history-account"><h3>{t("reference_catalog.on_device")}</h3><p>{t("reference_catalog.device_notice")}</p><ul className="store-app-grid">{localCandidates.map(app=><li className="store-app-card" key={app.bundleId}><strong>{app.name}</strong><span>{app.bundleId}</span>{app.version&&<span>{t("version")} {app.version}</span>}{app.storeId?<><span>App Store ID: {app.storeId}</span><button disabled={!account||source!=="live"||busy||queueActive||choosing} onClick={()=>showReference(app.storeId!,app.name,app.bundleId)}>{t("reference_catalog.check_versions")}</button></>:<span>{t("reference_catalog.no_store_id")}</span>}</li>)}</ul></section>}
+      {unmatched.length>0&&<details className="purchase-history-help" open={referenceGroup!=="all"||!!searchTerm}><summary>{t("reference_catalog.title")} · {unmatched.length}</summary><p>{t("reference_catalog.notice")}</p><ul className="store-app-grid">{unmatched.slice(0,referenceLimit).map(row=>{const local=deviceApps?.find(app=>app.storeId===row.id);return <li className="store-app-card" key={row.id}><strong>{row.alias}</strong><span>App Store ID: {row.id}</span>{local&&<span>{t("reference_catalog.on_device")}: {local.name}</span>}<button disabled={!account||source!=="live"||busy||queueActive||choosing} onClick={()=>showReference(row.id,row.alias,local?.bundleId??null)}><FiLayers aria-hidden="true"/>{t("reference_catalog.check_versions")}</button></li>;})}</ul>{unmatched.length>referenceLimit&&<button onClick={()=>setReferenceLimit(n=>n+24)}>{t("reference_catalog.more")}</button>}</details>}
       <p className="installed-apps-note">{t(source === "live" ? "purchase_history.live_notice" : "purchase_history.imported_notice")}</p>
     </>}
     {versionApp && <VersionPicker key={versionApp.id} app={versionApp} device={device} close={()=>setVersionApp(null)} onDownload={async(v)=>{await enqueue(versionApp,v);setVersionApp(null);}}/>}
@@ -469,7 +495,7 @@ function VersionPicker({app,device,close,onDownload}:{app:PurchasedApp;device:De
   const visible=versions.filter(v=>[v.id,v.displayVersion].some(value=>value?.toLocaleLowerCase().includes(filter.trim().toLocaleLowerCase())));
   return <Modal isOpen close={saving||installing?undefined:close}>
     <section className="version-picker" role="dialog" aria-label={t("versions.choose")}>
-      <div className="store-card-main"><AppIcon app={app}/><div className="installed-app-info"><h2>{app.name}</h2><span>{app.artist}</span><span>{t("versions.owned")}</span></div></div>
+      <div className="store-card-main"><AppIcon app={app}/><div className="installed-app-info"><h2>{app.name}</h2><span>{app.artist}</span><span>{t(app.referenceOnly?(versions.length?"reference_catalog.access_verified":"reference_catalog.access_unverified"):"versions.owned")}</span></div></div>
       {device&&<p>{device.name} · iOS {device.version}</p>}
       <div className="catalog-controls"><h3>{t("versions.choose")} ({versions.length})</h3><button disabled={loading||resolving||saving||batch||installing} onClick={()=>setReload(n=>n+1)}>{t("common.refresh")}</button></div>
       <input type="search" aria-label={t("installed_apps.search")} placeholder={t("installed_apps.search")} value={filter} onChange={e=>setFilter(e.target.value)}/>
@@ -482,7 +508,7 @@ function VersionPicker({app,device,close,onDownload}:{app:PurchasedApp;device:De
       </label>)}</div>
       {resolving&&<p role="status">{t("versions.loading_metadata")}</p>}
       {versions.some(v=>!v.displayVersion)&&<div className="catalog-controls"><button disabled={loading||resolving||saving||batch||installing} onClick={()=>void resolveMore()}>{t("versions.resolve_more")}</button>{batch&&<button onClick={()=>{batchCancel.current=true;}}>{t("common.cancel")}</button>}</div>}
-      {error&&<p role="alert">{t("versions.error")} ({error}) {chosen&&!chosen.displayVersion&&<button disabled={resolving||batch||installing} onClick={()=>setRetry(n=>n+1)}>{t("common.refresh")}</button>}</p>}
+      {error&&<p role="alert">{error==="license_required"?t("reference_catalog.license_required"):error==="session_expired"?t("versions.session_expired"):t("versions.error")+" ("+error+")"} {chosen&&!chosen.displayVersion&&<button disabled={resolving||batch||installing} onClick={()=>setRetry(n=>n+1)}>{t("common.refresh")}</button>}</p>}
       <p className="installed-apps-note">{t("versions.compatibility_notice")}</p>
       <button className="version-download" disabled={!chosen?.displayVersion||loading||resolving||saving||batch||installing} onClick={async()=>{if(!chosen)return;setSaving(true);try{await onDownload(chosen);}finally{if(active.current)setSaving(false);}}}><FiDownload aria-hidden="true"/> {t("versions.download")}</button>
       <div className="version-install-actions"><button disabled={!device||device.connectionType!=="USB"||!chosen?.displayVersion||loading||resolving||saving||batch||installing} onClick={()=>void install(false)}><FiSmartphone aria-hidden="true"/> {t("versions.install")}</button><button disabled={!device||device.connectionType!=="USB"||!chosen?.displayVersion||loading||resolving||saving||batch||installing} onClick={()=>void install(true)}>{t("versions.rollback")}</button></div>

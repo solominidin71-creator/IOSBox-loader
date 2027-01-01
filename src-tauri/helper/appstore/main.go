@@ -110,6 +110,7 @@ type session struct {
     snapshotTotal int
     snapshotReady bool
     owned map[int64]appstore.App
+    verified map[int64]appstore.App
     versions map[int64]map[string]versionInfo
 }
 func (s *session) reset() {
@@ -118,6 +119,7 @@ func (s *session) reset() {
     s.lastError = ""
     s.snapshot, s.snapshotTotal, s.snapshotReady = nil, 0, false
     s.owned = make(map[int64]appstore.App)
+    s.verified = make(map[int64]appstore.App)
     s.versions = make(map[int64]map[string]versionInfo)
     s.keys = &memoryKeys{items: make(map[string][]byte)}
     jar, _ := cookiejar.New(&cookiejar.Options{PublicSuffixList: publicsuffix.List})
@@ -184,6 +186,7 @@ func (s *session) handle(req request) (out response) {
             if err != nil { return response{Status:"error", ErrorCode:diagnostic(err,"history_failed")} }
             s.snapshot, s.snapshotTotal, s.snapshotReady = result.Results, result.TotalCount, true
             s.owned = make(map[int64]appstore.App)
+    s.verified = make(map[int64]appstore.App)
             s.versions = make(map[int64]map[string]versionInfo)
         }
         pageApps := historyPage(s.snapshot,req.Page)
@@ -288,15 +291,23 @@ func (s *session) getVersions(req request) response {
     fail := func(code string) response { return response{Status:"error",ErrorCode:code} }
     if s.store == nil { return response{Status:"signed_out"} }
     id, err := strconv.ParseInt(req.ID,10,64)
+    if err != nil || id <= 0 { return fail("invalid_input") }
     app, owned := s.owned[id]
-    if err != nil || id <= 0 || !owned { return fail("not_in_library") }
+    if !owned { app, owned = s.verified[id] }
+    // A user-selected ID can be checked with Apple without purchasing it.
+    // Only a successful authenticated response enables later version metadata/download.
+    probing := !owned
+    if probing {
+        if req.Action != "versions" { return fail("not_in_library") }
+        app = appstore.App{ID:id, Platforms:[]appstore.Platform{appstore.PlatformIPhone}}
+    }
     platform := mobilePlatform(app)
     if platform == "" { return fail("unsupported_platform") }
     account, err := s.store.AccountInfo()
     if err != nil { return response{Status:"signed_out"} }
     if req.Action == "versions" {
         out, err := s.store.ListVersions(appstore.ListVersionsInput{Account:account.Account, App:app, Platform:platform})
-        if err != nil { return versionFailure(err,"versions_failed") }
+        if err != nil { if _, inHistory:=s.owned[id]; !inHistory { delete(s.verified,id); delete(s.versions,id) }; return versionFailure(err,"versions_failed") }
         if len(out.ExternalVersionIdentifiers)>4096 { return fail("versions_limit") }
         versions := make(map[string]versionInfo)
         rows := make([]versionInfo,0,len(out.ExternalVersionIdentifiers)+1)
@@ -311,6 +322,8 @@ func (s *session) getVersions(req request) response {
         }
         add(out.LatestExternalVersionID)
         for _, v := range out.ExternalVersionIdentifiers { add(v) }
+        if len(rows)==0 { return fail("versions_failed") }
+        if _, inHistory:=s.owned[id]; !inHistory { s.verified[id]=app }
         s.versions[id] = versions
         return response{Status:"ok",Versions:rows}
     }
@@ -356,6 +369,7 @@ func (s *session) download(req request) response {
     if s.store == nil { return response{Status:"signed_out"} }
     id, err := strconv.ParseInt(req.ID,10,64)
     app, owned := s.owned[id]
+    if !owned { app, owned = s.verified[id] }
     if err != nil || id <= 0 || !owned { return fail("not_in_library") }
     platform := appstore.Platform("")
     for _, p := range app.Platforms {

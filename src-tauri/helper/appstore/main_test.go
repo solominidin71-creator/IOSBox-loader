@@ -87,3 +87,12 @@ func TestHistorySnapshotPage(t *testing.T) {
     if len(historyPage(apps,14))!=0 || len(historyPage(apps,0))!=0 { t.Fatal("invalid out of range page") }
     if displayOwnedName(appstore.App{ID:123})!="App Store ID: 123" { t.Fatal("missing name must retain owned app ID") }
 }
+
+func TestUnconfirmedReferenceCannotDownload(t *testing.T) {
+    var s session
+    s.reset()
+    for _, action:=range []string{"download","version_metadata"} {
+        reply:=s.handle(request{Action:action,ID:"492224193",VersionID:"123"})
+        if reply.ErrorCode!="not_in_library" { t.Fatalf("unconfirmed ID accepted for %s",action) }
+    }
+}
