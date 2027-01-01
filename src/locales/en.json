@@ -91,7 +91,8 @@
     "hide_certificate_list": "Hide certificate list",
     "choose_what_to_revoke": "Choose what to revoke",
     "continue": "Continue",
-    "no_keyring_available": "Unable to save credentials on this device."
+    "no_keyring_available": "Unable to save credentials on this device.",
+    "account_connected": "Account connected"
   },
   "device": {
     "title": "iDevice",
@@ -465,7 +466,14 @@
     "install_device_check_failed": "Could not check installed apps.",
     "install_transfer_failed": "Could not transfer IPA to the iPhone.",
     "session_expired": "Apple ID session expired.",
-    "install_failed": "Could not complete installation. Check your device."
+    "install_failed": "Could not complete installation. Check your device.",
+    "metadata_pending": "Version pending",
+    "metadata_unavailable": "Version name unavailable",
+    "metadata_progress": "Version names: {{done}} of {{total}}",
+    "retry_metadata": "Retry version names",
+    "search_versions": "Search version or build",
+    "search_partial": "Name search covers resolved versions only.",
+    "metadata_not_loaded": "Version name not loaded"
   },
   "documents": {
     "storage": "Document storage unavailable.",

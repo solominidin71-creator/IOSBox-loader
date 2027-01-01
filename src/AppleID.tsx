@@ -9,6 +9,7 @@ import { useStore } from "./StoreContext";
 import { useError } from "./ErrorContext";
 import { Certificate } from "./pages/Certificates";
 import { useTranslation } from "react-i18next";
+import { FiUser, FiLogOut, FiCheckCircle } from "react-icons/fi";
 
 const storePromise = load("data.json");
 
@@ -99,18 +100,22 @@ export const AppleID = ({
 
   return (
     <>
-      <h2 style={{ marginTop: 0 }}>{t("apple_id.title")}</h2>
+      {!loggedInAs && <h2 style={{ marginTop: 0 }}>{t("apple_id.title")}</h2>}
       <div className="credentials-container">
         {loggedInAs && (
-          <div className="logged-in-as card green">
+          <div className="logged-in-as sidebar-signed-in">
+            <span className="sidebar-account-icon"><FiUser aria-hidden="true"/></span>
             <div className="logged-info">
-              <span className="logged-label">{t("apple_id.logged_in_as")}</span>
+              <strong className="sidebar-account-title">{t("apple_id.title")}</strong>
               <span className="logged-value">{loggedInAs}</span>
+              <span className="sidebar-account-status"><FiCheckCircle aria-hidden="true"/>{t("apple_id.account_connected")}</span>
             </div>
             <div className="action-row">
               <button
                 type="button"
-                className="action-button danger"
+                className="action-button danger sidebar-sign-out"
+                aria-label={t("apple_id.sign_out")}
+                title={t("apple_id.sign_out")}
                 onClick={async () => {
                   let promise = async () => {
                     await invoke("invalidate_account");
@@ -123,7 +128,7 @@ export const AppleID = ({
                   });
                 }}
               >
-                {t("apple_id.sign_out")}
+                <FiLogOut aria-hidden="true"/>
               </button>
             </div>
           </div>

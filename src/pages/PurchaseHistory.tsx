@@ -484,7 +484,7 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthSta
       <div className="catalog-quick-filters" role="group" aria-label={t("reference_catalog.group")}>
         {referenceGroups.map(g=><button type="button" className={referenceGroup===g?"selected":""} aria-pressed={referenceGroup===g} key={g} onClick={()=>{setReferenceGroup(g);setGenre("");setReferenceLimit(24);setScanAll(false);}}>{t("reference_catalog."+g)}</button>)}
       </div>
-      <div className="catalog-controls catalog-library-controls"><div className="catalog-filter-group"><label>{t("versions.category")} <select value={genre} onChange={e=>setGenre(e.target.value)}><option value="">{t("versions.all_categories")}</option>{genres.map(g=><option key={g}>{g}</option>)}</select></label>
+      <div className="catalog-controls catalog-library-controls"><div className="catalog-filter-group"><label className="catalog-genre-control"><span>{t("versions.category")}</span><select value={genre} onChange={e=>setGenre(e.target.value)}><option value="">{t("versions.all_categories")}</option>{genres.map(g=><option key={g}>{g}</option>)}</select></label>
         {source==="live"&&account&&unmatched.length>0&&<button type="button" className={"catalog-availability-filter"+(availableOnly?" selected":"")} aria-pressed={availableOnly} onClick={()=>setAvailableOnly(v=>!v)}><FiFilter aria-hidden="true"/><span>{t("reference_catalog.available_only")}</span><span className="catalog-filter-count">{availableRefs.length}</span>{availableOnly&&<FiCheckCircle aria-hidden="true"/>}</button>}
       </div>{source==="live"&&hasMore&&!loadingAll&&<button disabled={busy||queueActive} onClick={()=>{autoLoaded.current=true;void loadAll();}}>{t("versions.load_all")}</button>}{loadingAll&&<button onClick={()=>{loadAllStop.current=true;}}>{t("common.cancel")}</button>}</div>
       <p role="status" className="installed-apps-summary">{t(source==="live"?"reference_catalog.purchase_count":"installed_apps.count", { shown: filtered.length, total: apps.length })}
@@ -558,74 +558,84 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthSta
       </section>}
       <p className="installed-apps-note">{t(source === "live" ? "purchase_history.live_notice" : "purchase_history.imported_notice")}</p>
     </>}
-    {versionApp && <VersionPicker key={versionApp.id} app={versionApp} initialProbe={versionApp.id?probeResults[versionApp.id]:undefined} lookUpVersions={lookUpVersions} onProbe={result=>{if(versionApp.id&&versionApp.referenceOnly)rememberProbe(versionApp.id,result);}} device={device} close={()=>setVersionApp(null)} onDownload={async(v)=>{await enqueue(versionApp,v);setVersionApp(null);}}/>}
+    {versionApp && <VersionPicker key={versionApp.id} app={versionApp} initialProbe={versionApp.id?probeResults[versionApp.id]:undefined} lookUpVersions={lookUpVersions} onProbe={result=>{if(versionApp.id)rememberProbe(versionApp.id,result);}} onMetadata={meta=>{const id=versionApp.id;if(!id)return;const cached=probeRef.current[id];if(cached?.status==="available")rememberProbe(id,{...cached,versions:cached.versions.map(row=>row.id===meta.id?meta:row)});}} device={device} close={()=>setVersionApp(null)} onDownload={async(v)=>{await enqueue(versionApp,v);setVersionApp(null);}}/>}
   </section>;
 }
 
-function VersionPicker({app,device,close,onDownload,initialProbe,onProbe,lookUpVersions}:{app:PurchasedApp;device:DeviceInfo|null;close:()=>void;onDownload:(v:StoreVersion)=>Promise<void>;initialProbe?:ProbeResult;onProbe:(result:ProbeResult)=>void;lookUpVersions:(id:string)=>Promise<StoreReply>}) {
+// Apple's current version comes first. External IDs then descend as recent-build candidates;
+// marketing version names are never inferred from IDs, and are loaded from IPA metadata.
+const recentVersions=(rows:StoreVersion[])=>[...rows].sort((a,b)=>a.latest!==b.latest?(a.latest?-1:1):b.id.length-a.id.length||(a.id===b.id?0:a.id>b.id?-1:1));
+
+function VersionPicker({app,device,close,onDownload,initialProbe,onProbe,onMetadata,lookUpVersions}:{app:PurchasedApp;device:DeviceInfo|null;close:()=>void;onDownload:(v:StoreVersion)=>Promise<void>;initialProbe?:ProbeResult;onProbe:(result:ProbeResult)=>void;onMetadata:(meta:StoreVersion)=>void;lookUpVersions:(id:string)=>Promise<StoreReply>}) {
   const {t}=useTranslation();
   const [versions,setVersions]=useState<StoreVersion[]>([]);
   const [artwork,setArtwork]=useState(initialProbe?.iconUrl||app.iconUrl);
   const [selected,setSelected]=useState("");
   const [filter,setFilter]=useState("");
   const [loading,setLoading]=useState(true);
-  const [resolving,setResolving]=useState(false);
+  const [metadataActive,setMetadataActive]=useState<string|null>(null);
+  const [metadataFailures,setMetadataFailures]=useState<Record<string,string>>({});
+  const [autoPaused,setAutoPaused]=useState(false);
+  const [autoCount,setAutoCount]=useState(6);
+  const metadataFlight=useRef(false);
   const [saving,setSaving]=useState(false);
   const [installing,setInstalling]=useState(false);
   const [installedMessage,setInstalledMessage]=useState("");
-  const [batch,setBatch]=useState(false);
-  const batchCancel=useRef(false);
   const [error,setError]=useState("");
   const [reload,setReload]=useState(0);
-  const [retry,setRetry]=useState(0);
   const active=useRef(true);
-  useEffect(()=>{active.current=true;return()=>{active.current=false;batchCancel.current=true;};},[]);
+  useEffect(()=>{active.current=true;return()=>{active.current=false;};},[]);
   useEffect(()=>{
     let live=true;
-    setLoading(true);setError("");setVersions([]);setSelected("");
-    if(reload===0&&initialProbe?.status==="available"){const rows=initialProbe.versions;setVersions(rows);setSelected(rows.find(v=>v.latest)?.id??rows[0]?.id??"");setLoading(false);return()=>{live=false;};}
+    setLoading(true);setError("");setVersions([]);setSelected("");setMetadataFailures({});setAutoPaused(false);setAutoCount(6);
+    if(reload===0&&initialProbe?.status==="available"){const rows=recentVersions(initialProbe.versions);setVersions(rows);setSelected(rows.find(v=>v.latest)?.id??rows[0]?.id??"");setLoading(false);return()=>{live=false;};}
     if(reload===0&&initialProbe?.status==="denied"){setError("license_required");setLoading(false);return()=>{live=false;};}
     if(!app.id){setError("invalid_input");setLoading(false);return()=>{live=false;};}
     lookUpVersions(app.id).then(r=>{
       if(!live)return;
       onProbe(probeResult(r));if(r.iconUrl)setArtwork(r.iconUrl);
       if(r.status!=="ok"){setError(r.errorCode??"versions_failed");return;}
-      const rows=r.versions??[];
+      const rows=recentVersions(r.versions??[]);
       setVersions(rows);setSelected(rows.find(v=>v.latest)?.id??rows[0]?.id??"");
     }).catch(()=>{if(live)setError("bridge_unavailable");}).finally(()=>{if(live)setLoading(false);});
     return()=>{live=false;};
   },[app.id,reload]);
   const chosen=versions.find(v=>v.id===selected);
+  const recent=versions.slice(0,autoCount);
+  const recentResolved=recent.filter(v=>!!v.displayVersion).length;
+  const selectedFailure=chosen&&!chosen.displayVersion?metadataFailures[chosen.id]:undefined;
+  const metadataTarget=chosen&&!chosen.displayVersion&&!selectedFailure?chosen:
+    !autoPaused?recent.find(row=>!row.displayVersion&&!metadataFailures[row.id]):undefined;
+  const resolving=metadataActive===selected;
   useEffect(()=>{
-    if(loading||!selected||chosen?.displayVersion)return;
-    let live=true;
-    setResolving(true);setError("");
-    invoke<StoreReply>("appstore_version_metadata",{id:app.id,versionId:selected}).then(r=>{
-      if(!live)return;
-      if(r.status!=="ok"||!r.version?.displayVersion){setError(r.errorCode??"version_metadata_failed");return;}
-      const meta=r.version;
-      setVersions(prev=>prev.map(v=>v.id===meta.id?meta:v));
-    }).catch(()=>{if(live)setError("bridge_unavailable");}).finally(()=>{if(live)setResolving(false);});
-    return()=>{live=false;};
-  },[app.id,selected,loading,retry]);
-  const resolveMore=async()=>{
-    if(batch||resolving||loading||saving||installing)return;
-    const pending=versions.filter(v=>!v.displayVersion).slice(0,5);
-    setBatch(true);batchCancel.current=false;setError("");
-    try{
-      for(const row of pending){
-        if(!active.current||batchCancel.current) break;
-        const r=await invoke<StoreReply>("appstore_version_metadata",{id:app.id,versionId:row.id});
-        if(!active.current||batchCancel.current) break;
-        if(r.status!=="ok"||!r.version?.displayVersion){setError(r.errorCode??"version_metadata_failed");break;}
+    if(loading||saving||installing||!app.id||!metadataTarget||metadataActive||metadataFlight.current)return;
+    const id=app.id, versionId=metadataTarget.id;
+    const timer=window.setTimeout(()=>{
+      if(!active.current||metadataFlight.current)return;
+      metadataFlight.current=true;setMetadataActive(versionId);
+      const fail=(code:string)=>{
+        if(!active.current)return;
+        setMetadataFailures(old=>({...old,[versionId]:code}));
+        if(stopProbe(code))setAutoPaused(true);
+      };
+      void invoke<StoreReply>("appstore_version_metadata",{id,versionId}).then(r=>{
+        if(!active.current)return;
+        if(r.status!=="ok"||!r.version?.displayVersion){fail(r.errorCode??"version_metadata_failed");return;}
         const meta=r.version;
-        setVersions(prev=>prev.map(v=>v.id===meta.id?meta:v));
-      }
-    }catch{if(active.current)setError("bridge_unavailable");}
-    finally{if(active.current)setBatch(false);}
+        setVersions(prev=>prev.map(row=>row.id===meta.id?meta:row));
+        onMetadata(meta);
+      }).catch(()=>fail("bridge_unavailable")).finally(()=>{
+        metadataFlight.current=false;
+        if(active.current)setMetadataActive(null);
+      });
+    },metadataTarget.id===selected?0:450);
+    return()=>window.clearTimeout(timer);
+  },[app.id,metadataTarget?.id,metadataActive,loading,saving,installing,selected]);
+  const retryMetadata=()=>{
+    setMetadataFailures({});setAutoPaused(false);setError("");
   };
   const install=async(rollback:boolean)=>{
-    if(!chosen?.displayVersion||!device||device.connectionType!=="USB"||loading||saving||batch||resolving||installing)return;
+    if(!chosen?.displayVersion||!device||device.connectionType!=="USB"||loading||saving||resolving||installing)return;
     setInstalling(true);setError("");setInstalledMessage("");
     try {
       const confirmed=await ask(t(rollback?"versions.confirm_rollback":"versions.confirm_install",{app:app.name,version:chosen.displayVersion,device:device.name}));
@@ -646,21 +656,26 @@ function VersionPicker({app,device,close,onDownload,initialProbe,onProbe,lookUpV
     <section className="version-picker" role="dialog" aria-label={t("versions.choose")}>
       <div className="store-card-main"><AppIcon key={artwork??""} app={{...app,iconUrl:artwork}}/><div className="installed-app-info"><h2>{app.name}</h2><span>{app.artist}</span><span>{t(app.referenceOnly?(versions.length?"reference_catalog.access_verified":"reference_catalog.access_unverified"):"versions.owned")}</span></div></div>
       {device&&<p>{device.name} · iOS {device.version}</p>}
-      <div className="catalog-controls"><h3>{t("versions.choose")} ({versions.length})</h3><button disabled={loading||resolving||saving||batch||installing} onClick={()=>setReload(n=>n+1)}>{t("common.refresh")}</button></div>
-      <input type="search" aria-label={t("installed_apps.search")} placeholder={t("installed_apps.search")} value={filter} onChange={e=>setFilter(e.target.value)}/>
+      <div className="catalog-controls"><h3>{t("versions.choose")} ({versions.length})</h3><button disabled={loading||!!metadataActive||saving||installing} onClick={()=>setReload(n=>n+1)}>{t("common.refresh")}</button></div>
+      <input type="search" aria-label={t("versions.search_versions")} placeholder={t("versions.search_versions")} value={filter} onChange={e=>setFilter(e.target.value)}/>
       {loading&&<p role="status">{t("versions.loading")}</p>}
       {!loading&&!versions.length&&!error&&<p>{t("versions.empty")}</p>}
       <div className="version-rows" role="radiogroup" aria-label={t("versions.choose")}>{visible.map(v=><label key={v.id} className={selected===v.id?"selected":""}>
-        <input type="radio" name="app-version" checked={selected===v.id} disabled={resolving||saving||batch||installing} onChange={()=>{setError("");setSelected(v.id);}}/>
-        <span><strong>{v.displayVersion?("v"+v.displayVersion):t("versions.build_label",{id:v.id})}</strong>{v.displayVersion&&<small>{t("versions.build_label",{id:v.id})}</small>}</span>
+        <input type="radio" name="app-version" checked={selected===v.id} disabled={saving||installing} onChange={()=>{setError("");setSelected(v.id);}}/>
+        <span><strong>{v.displayVersion?("v"+v.displayVersion):metadataFailures[v.id]?t("versions.metadata_unavailable"):metadataActive===v.id||(!autoPaused&&recent.some(row=>row.id===v.id))?t("versions.metadata_pending"):t("versions.metadata_not_loaded")}</strong><small>{t("versions.build_label",{id:v.id})}</small></span>
         {v.latest&&<span className="version-latest">{t("versions.latest")}</span>}{v.releaseDate&&<small>{v.releaseDate}</small>}
       </label>)}</div>
-      {resolving&&<p role="status">{t("versions.loading_metadata")}</p>}
-      {versions.some(v=>!v.displayVersion)&&<div className="catalog-controls"><button disabled={loading||resolving||saving||batch||installing} onClick={()=>void resolveMore()}>{t("versions.resolve_more")}</button>{batch&&<button onClick={()=>{batchCancel.current=true;}}>{t("common.cancel")}</button>}</div>}
-      {error&&<p role="alert">{error==="license_required"?t("reference_catalog.license_required"):error==="session_expired"?t("versions.session_expired"):t("versions.error")+" ("+error+")"} {chosen&&!chosen.displayVersion&&<button disabled={resolving||batch||installing} onClick={()=>setRetry(n=>n+1)}>{t("common.refresh")}</button>}</p>}
+      {!loading&&recent.length>0&&recentResolved<recent.length&&<div className="version-metadata-progress" role="status"><span>{t("versions.metadata_progress",{done:recentResolved,total:recent.length})}</span>{metadataActive&&<FiRefreshCw className="catalog-spin" aria-hidden="true"/>}</div>}
+      {filter.trim()&&versions.some(row=>!row.displayVersion)&&<p className="installed-apps-note">{t("versions.search_partial")}</p>}
+      {selectedFailure&&<p role="alert">{selectedFailure==="session_expired"?t("versions.session_expired"):t("versions.metadata_unavailable")+" ("+selectedFailure+")"}</p>}
+      {!loading&&versions.some(row=>!row.displayVersion)&&<div className="catalog-controls version-metadata-actions">
+        {autoCount<versions.length&&<button type="button" disabled={saving||installing} onClick={()=>{setAutoCount(n=>Math.min(n+5,versions.length));setAutoPaused(false);}}>{t("versions.resolve_more")}</button>}
+        {(autoPaused||Object.keys(metadataFailures).length>0)&&<button type="button" disabled={!!metadataActive||saving||installing} onClick={retryMetadata}>{t("versions.retry_metadata")}</button>}
+      </div>}
+      {error&&<p role="alert">{error==="license_required"?t("reference_catalog.license_required"):error==="session_expired"?t("versions.session_expired"):t("versions.error")+" ("+error+")"}</p>}
       <p className="installed-apps-note">{t("versions.compatibility_notice")}</p>
-      <button className="version-download" disabled={!chosen?.displayVersion||loading||resolving||saving||batch||installing} onClick={async()=>{if(!chosen)return;setSaving(true);try{await onDownload(chosen);}finally{if(active.current)setSaving(false);}}}><FiDownload aria-hidden="true"/> {t("versions.download")}</button>
-      <div className="version-install-actions"><button disabled={!device||device.connectionType!=="USB"||!chosen?.displayVersion||loading||resolving||saving||batch||installing} onClick={()=>void install(false)}><FiSmartphone aria-hidden="true"/> {t("versions.install")}</button><button disabled={!device||device.connectionType!=="USB"||!chosen?.displayVersion||loading||resolving||saving||batch||installing} onClick={()=>void install(true)}>{t("versions.rollback")}</button></div>
+      <button className="version-download" disabled={!chosen?.displayVersion||loading||resolving||saving||installing} onClick={async()=>{if(!chosen)return;setSaving(true);try{await onDownload(chosen);}finally{if(active.current)setSaving(false);}}}><FiDownload aria-hidden="true"/> {t("versions.download")}</button>
+      <div className="version-install-actions"><button disabled={!device||device.connectionType!=="USB"||!chosen?.displayVersion||loading||resolving||saving||installing} onClick={()=>void install(false)}><FiSmartphone aria-hidden="true"/> {t("versions.install")}</button><button disabled={!device||device.connectionType!=="USB"||!chosen?.displayVersion||loading||resolving||saving||installing} onClick={()=>void install(true)}>{t("versions.rollback")}</button></div>
       {installing&&<p role="status">{t("versions.installing")}</p>}
       {installedMessage&&<p role="status">{installedMessage}</p>}
       <p className="installed-apps-note">{t("versions.install_notice")}</p>

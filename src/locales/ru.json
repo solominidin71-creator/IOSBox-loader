@@ -90,7 +90,8 @@
     "hide_certificate_list": "Скрыть список сертификатов",
     "choose_what_to_revoke": "Выберите сертификат для  отзыва",
     "continue": "Продолжить",
-    "no_keyring_available": "Не удалось сохранить данные входа на этом устройстве."
+    "no_keyring_available": "Не удалось сохранить данные входа на этом устройстве.",
+    "account_connected": "Аккаунт подключён"
   },
   "device": {
     "title": "iDevice",
@@ -464,7 +465,14 @@
     "install_device_check_failed": "Не удалось проверить установленные приложения.",
     "install_transfer_failed": "Не удалось передать IPA на iPhone.",
     "session_expired": "Сессия Apple ID завершилась.",
-    "install_failed": "Установку не удалось завершить. Проверьте устройство."
+    "install_failed": "Установку не удалось завершить. Проверьте устройство.",
+    "metadata_pending": "Версия уточняется",
+    "metadata_unavailable": "Номер версии не получен",
+    "metadata_progress": "Уточнено версий: {{done}} из {{total}}",
+    "retry_metadata": "Повторить уточнение",
+    "search_versions": "Поиск по версии или сборке",
+    "search_partial": "Поиск по названиям доступен для уже уточнённых версий.",
+    "metadata_not_loaded": "Номер версии не загружен"
   },
   "documents": {
     "storage": "Хранилище документов недоступно.",

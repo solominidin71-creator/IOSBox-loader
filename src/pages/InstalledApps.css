@@ -148,3 +148,13 @@
 @keyframes catalog-spin{to{transform:rotate(360deg);}}
 @media(prefers-reduced-motion:reduce){.catalog-spin{animation:none;}.catalog-access-status progress::-webkit-progress-value{transition:none;}}
 @media(max-width:780px){.catalog-scan-actions{width:100%;}.catalog-filter-group{width:100%;}}
+
+
+/* Keep the category dropdown and availability toggle aligned with collection pills. */
+.catalog-filter-group .catalog-genre-control {gap:.48rem;font-size:.81rem;color:var(--muted);font-weight:600;}
+.catalog-filter-group .catalog-genre-control select {height:34px;min-height:34px;max-width:min(13rem,55vw);min-width:0;width:11.5rem;padding:.28rem .6rem;border-radius:8px;font-size:.81rem;font-weight:600;color:var(--ink);}
+.purchase-history button.catalog-availability-filter {min-height:34px;padding:.3rem .65rem;border-radius:8px;font-size:.81rem;gap:.4rem;}
+.catalog-availability-filter .catalog-filter-count {padding:.08rem .3rem;}
+.catalog-quick-filters button {min-height:34px;}
+
+.version-metadata-progress{display:flex;align-items:center;gap:.45rem;color:var(--muted);font-size:.8rem;}.version-metadata-actions{justify-content:flex-start;gap:.5rem;}

@@ -248,7 +248,7 @@ function App() {
             <div className="section-header">
               <p className="section-label">{t("app.section_account")}</p>
             </div>
-            <GlassCard className="panel">
+            <GlassCard className="panel sidebar-account-panel">
               <AppleID
                 loggedInAs={loggedInAs}
                 setLoggedInAs={setLoggedInAs}
@@ -276,7 +276,7 @@ function App() {
           </section>
           <section className="workspace-section" inert={backupActive || updateActive}>
             <p className="section-label">{t("app.section_management")}</p>
-            <div className="workspace-list">
+            <div className="workspace-list workspace-management-nav">
               <button className="workspace-list-item" onClick={() => setSettingsOpen(true)}>
                 <span className="nav-label"><FiSettings aria-hidden="true" />{t("app.settings")}</span>
               </button>
@@ -471,7 +471,7 @@ function App() {
         </section>
       </div>
       <footer className="workspace-footer">
-        <span>{t("version")} {version}</span>
+        <span className="version-pill footer-version">{t("version")} <strong>{version}</strong></span>
         <button className="footer-link" onClick={() => openWebsite("https://iosbox.ru/")}>iosbox.ru</button>
       </footer>
       <Modal isOpen={aboutOpen} close={() => setAboutOpen(false)}>
