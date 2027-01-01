@@ -114,9 +114,9 @@ pub async fn get_installed_app_icons(
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DocumentsExport {
-    folder: String,
-    files: usize,
-    bytes: u64,
+    pub(crate) folder: String,
+    pub(crate) files: usize,
+    pub(crate) bytes: u64,
 }
 
 fn safe_export_name(name: &str) -> bool {
@@ -134,11 +134,15 @@ fn safe_export_name(name: &str) -> bool {
 // This is an export, not a full device/app backup, and does not restore or change iOS.
 #[tauri::command]
 pub async fn export_app_documents(
-    device_state: State<'_, DeviceInfoMutex>,
-    expected_udid: String,
-    bundle_id: String,
-    directory: String,
+    device_state: State<'_, DeviceInfoMutex>, expected_udid: String, bundle_id: String, directory: String,
 ) -> Result<DocumentsExport, AppError> {
+    export_documents_impl(&device_state,expected_udid,bundle_id,directory,None).await
+}
+
+pub(crate) async fn export_documents_impl(
+    device_state:&DeviceInfoMutex, expected_udid:String, bundle_id:String, directory:String,
+    progress:Option<&crate::device_backup::BackupState>,
+) -> Result<DocumentsExport,AppError> {
     use idevice::{afc::opcode::AfcFopenMode, house_arrest::HouseArrestClient};
     use std::{path::PathBuf, time::Duration};
     use tokio::io::AsyncWriteExt;
@@ -204,6 +208,7 @@ pub async fn export_app_documents(
                             let chunk = input.read_n(remaining.min(256*1024) as usize).await.map_err(|_| err("Cannot read app document"))?;
                             if chunk.is_empty() || chunk.len() as u64 > remaining { return Err(err("Document changed during export")); }
                             output.write_all(&chunk).await.map_err(|_| err("Cannot save document"))?;
+                            if let Some(state)=progress{state.add_bytes(chunk.len() as u64);}
                             remaining -= chunk.len() as u64;
                         }
                         input.close().await.map_err(|_| err("Cannot close app document"))?;

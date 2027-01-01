@@ -10,6 +10,7 @@ mod pairing;
 mod secure_storage;
 mod installed_apps;
 mod device_backup;
+mod app_document_backup;
 mod iosbox_updater;
 mod purchase_history;
 mod appstore_bridge;
@@ -133,6 +134,10 @@ pub fn run() {
             get_installed_app_icons,
             export_app_documents,
             device_backup::start_device_backup,
+            device_backup::device_backup_encryption,
+            app_document_backup::create_app_document_backup,
+            app_document_backup::list_app_document_backups,
+            app_document_backup::restore_app_documents,
             device_backup::cancel_device_backup,
             device_backup::device_backup_progress,
             device_backup::list_device_backups,

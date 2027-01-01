@@ -108,3 +108,5 @@
 .store-app-card .store-row-actions .store-latest-download {grid-column:1/-1;}
 .version-install-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
 .version-install-actions button {display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;}
+
+.document-copy-list{display:grid;gap:8px;max-height:300px;overflow:auto;}.document-copy-list .purchase-history-account-row{padding:9px;border-radius:8px;border:1px solid var(--border);flex-wrap:wrap;}.document-copy-list .purchase-history-account-row button{display:flex;align-items:center;gap:6px;}
