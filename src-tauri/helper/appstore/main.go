@@ -5,6 +5,8 @@ package main
 
 import (
     "bufio"
+    "archive/zip"
+    "howett.net/plist"
     "context"
     "io"
     "path/filepath"
@@ -63,6 +65,7 @@ type request struct {
     Page int `json:"page"`
     ID string `json:"id"`
     Path string `json:"path"`
+    VersionID string `json:"versionId"`
 }
 type appRow struct {
     ID string `json:"id,omitempty"`
@@ -73,6 +76,13 @@ type appRow struct {
     Kind string `json:"kind,omitempty"`
     IconURL string `json:"iconUrl,omitempty"`
     Artist string `json:"artist,omitempty"`
+    Genre string `json:"genre,omitempty"`
+}
+type versionInfo struct {
+    ID string `json:"id"`
+    DisplayVersion string `json:"displayVersion,omitempty"`
+    ReleaseDate string `json:"releaseDate,omitempty"`
+    Latest bool `json:"latest"`
 }
 type response struct {
     Bridge bool `json:"bridge"`
@@ -84,6 +94,11 @@ type response struct {
     Page int `json:"page,omitempty"`
     Total int `json:"total,omitempty"`
     Count int `json:"count,omitempty"`
+    Versions []versionInfo `json:"versions,omitempty"`
+    Version *versionInfo `json:"version,omitempty"`
+    MinimumOS string `json:"minimumOs,omitempty"`
+    BundleID string `json:"bundleId,omitempty"`
+    ActualVersion string `json:"actualVersion,omitempty"`
 }
 type session struct {
     keys *memoryKeys
@@ -92,12 +107,14 @@ type session struct {
     pendingPassword string
     lastError string
     owned map[int64]appstore.App
+    versions map[int64]map[string]versionInfo
 }
 func (s *session) reset() {
     if s.keys != nil { s.keys.reset() }
     s.pendingEmail, s.pendingPassword = "", ""
     s.lastError = ""
     s.owned = make(map[int64]appstore.App)
+    s.versions = make(map[int64]map[string]versionInfo)
     s.keys = &memoryKeys{items: make(map[string][]byte)}
     jar, _ := cookiejar.New(&cookiejar.Options{PublicSuffixList: publicsuffix.List})
     system := operatingsystem.New()
@@ -159,7 +176,7 @@ func (s *session) handle(req request) (out response) {
             if app.ID <= 0 || strings.TrimSpace(app.Name) == "" { continue }
             s.owned[app.ID] = app
             meta := icons[app.ID]
-            row := appRow{ID:strconv.FormatInt(app.ID,10), BundleID:app.BundleID, Name:app.Name, Version:app.Version, IconURL:meta.Artwork, Artist:meta.Artist}
+            row := appRow{ID:strconv.FormatInt(app.ID,10), BundleID:app.BundleID, Name:app.Name, Version:app.Version, IconURL:meta.Artwork, Artist:meta.Artist, Genre:meta.Genre}
             if !app.PurchaseDate.IsZero() { row.PurchaseDate = app.PurchaseDate.Format("2006-01-02") }
             var platforms []string
             for _, platform := range app.Platforms { platforms = append(platforms,string(platform)) }
@@ -167,6 +184,8 @@ func (s *session) handle(req request) (out response) {
             rows = append(rows,row)
         }
         return response{Status:"ok", Apps:rows, Page:result.Page, Total:result.TotalCount, Count:result.Count, Country:country}
+    case "versions", "version_metadata":
+        return s.getVersions(req)
     case "download":
         return s.download(req)
     case "logout":
@@ -212,6 +231,91 @@ func main() {
     }
 }
 
+func mobilePlatform(app appstore.App) appstore.Platform {
+    platform := appstore.Platform("")
+    for _, p := range app.Platforms {
+        if p == appstore.PlatformIPhone { return p }
+        if p == appstore.PlatformIPad { platform = p }
+    }
+    return platform
+}
+func validVersionID(id string) bool {
+    n, err := strconv.ParseUint(id,10,64)
+    return err == nil && n > 0 && strconv.FormatUint(n,10) == id
+}
+func versionFailure(err error, fallback string) response {
+    code := diagnostic(err,fallback)
+    if errors.Is(err,appstore.ErrLicenseRequired) { code = "license_required" }
+    if errors.Is(err,appstore.ErrPasswordTokenExpired) { code = "session_expired" }
+    return response{Status:"error",ErrorCode:code}
+}
+func (s *session) getVersions(req request) response {
+    fail := func(code string) response { return response{Status:"error",ErrorCode:code} }
+    if s.store == nil { return response{Status:"signed_out"} }
+    id, err := strconv.ParseInt(req.ID,10,64)
+    app, owned := s.owned[id]
+    if err != nil || id <= 0 || !owned { return fail("not_in_library") }
+    platform := mobilePlatform(app)
+    if platform == "" { return fail("unsupported_platform") }
+    account, err := s.store.AccountInfo()
+    if err != nil { return response{Status:"signed_out"} }
+    if req.Action == "versions" {
+        out, err := s.store.ListVersions(appstore.ListVersionsInput{Account:account.Account, App:app, Platform:platform})
+        if err != nil { return versionFailure(err,"versions_failed") }
+        if len(out.ExternalVersionIdentifiers)>4096 { return fail("versions_limit") }
+        versions := make(map[string]versionInfo)
+        rows := make([]versionInfo,0,len(out.ExternalVersionIdentifiers)+1)
+        add := func(v string) {
+            if !validVersionID(v) { return }
+            if _, exists := versions[v]; exists { return }
+            meta := s.versions[id][v]
+            meta.ID = v
+            meta.Latest = v == out.LatestExternalVersionID
+            versions[v] = meta
+            rows = append(rows,meta)
+        }
+        add(out.LatestExternalVersionID)
+        for _, v := range out.ExternalVersionIdentifiers { add(v) }
+        s.versions[id] = versions
+        return response{Status:"ok",Versions:rows}
+    }
+    meta, ok := s.versions[id][req.VersionID]
+    if !validVersionID(req.VersionID) || !ok { return fail("version_not_listed") }
+    if meta.DisplayVersion == "" {
+        ctx, cancel := context.WithTimeout(context.Background(),90*time.Second)
+        defer cancel()
+        out, err := s.store.GetVersionMetadata(appstore.GetVersionMetadataInput{Context:ctx, Account:account.Account, App:app, VersionID:req.VersionID, Platform:platform})
+        if err != nil { return versionFailure(err,"version_metadata_failed") }
+        if strings.TrimSpace(out.DisplayVersion)=="" || len(out.DisplayVersion)>100 { return fail("version_metadata_failed") }
+        meta.DisplayVersion = out.DisplayVersion
+        if !out.ReleaseDate.IsZero() { meta.ReleaseDate = out.ReleaseDate.Format("2006-01-02") }
+        s.versions[id][req.VersionID] = meta
+    }
+    return response{Status:"ok",Version:&meta}
+}
+// Inspect the primary app's actual plist, not the latest/stale catalog metadata.
+func inspectIPA(path string) (bundle, version, minimumOS string, err error) {
+    reader, err := zip.OpenReader(path)
+    if err != nil { return "","","",err }
+    defer reader.Close()
+    found := false
+    for _, f := range reader.File {
+        parts := strings.Split(f.Name,"/")
+        if len(parts)!=3 || parts[0]!="Payload" || !strings.HasSuffix(parts[1],".app") || parts[2]!="Info.plist" { continue }
+        if found || f.UncompressedSize64 > 2*1024*1024 { return "","","",errors.New("invalid app metadata") }
+        found = true
+        rc, e := f.Open()
+        if e != nil { return "","","",e }
+        data,e := io.ReadAll(io.LimitReader(rc,2*1024*1024+1))
+        rc.Close()
+        if e!=nil || len(data)>2*1024*1024 { return "","","",errors.New("invalid app metadata") }
+        var info struct { Bundle string `plist:"CFBundleIdentifier"`; Version string `plist:"CFBundleShortVersionString"`; Minimum string `plist:"MinimumOSVersion"` }
+        if _, e = plist.Unmarshal(data,&info); e!=nil { return "","","",e }
+        bundle,version,minimumOS = info.Bundle,info.Version,info.Minimum
+    }
+    if !found || bundle=="" || version=="" { return "","","",errors.New("app metadata missing") }
+    return
+}
 func (s *session) download(req request) response {
     fail := func(code string) response { return response{Status:"error",ErrorCode:code} }
     if s.store == nil { return response{Status:"signed_out"} }
@@ -224,6 +328,10 @@ func (s *session) download(req request) response {
         if p == appstore.PlatformIPad { platform = p }
     }
     if platform == "" { return fail("unsupported_platform") }
+    if req.VersionID != "" {
+        meta, ok := s.versions[id][req.VersionID]
+        if !validVersionID(req.VersionID) || !ok || meta.DisplayVersion=="" { return fail("version_not_verified") }
+    }
     if !filepath.IsAbs(req.Path) || !strings.EqualFold(filepath.Ext(req.Path), ".ipa") { return fail("invalid_destination") }
     if _, err := os.Lstat(req.Path); !os.IsNotExist(err) { return fail("destination_exists") }
     account, err := s.store.AccountInfo()
@@ -234,13 +342,21 @@ func (s *session) download(req request) response {
     staged := filepath.Join(folder,"app.ipa")
     ctx, cancel := context.WithTimeout(context.Background(), 25*time.Minute)
     defer cancel()
-    result, err := s.store.Download(appstore.DownloadInput{Context:ctx, Account:account.Account, App:app, OutputPath:staged, Platform:platform})
+    result, err := s.store.Download(appstore.DownloadInput{Context:ctx, Account:account.Account, App:app, OutputPath:staged, Platform:platform, ExternalVersionID:req.VersionID})
     if err != nil {
         if errors.Is(err,appstore.ErrLicenseRequired) { return fail("license_required") }
         if errors.Is(err,appstore.ErrPasswordTokenExpired) { return fail("session_expired") }
         return fail(diagnostic(err,"download_failed"))
     }
     if result.DestinationPath != staged { return fail("download_failed") }
+    minimumOS, actualBundle, actualVersion := "", "", ""
+    if req.VersionID != "" {
+        bundle, version, minimum, err := inspectIPA(staged)
+        if err != nil || (app.BundleID!="" && bundle!=app.BundleID) || version!=s.versions[id][req.VersionID].DisplayVersion { return fail("version_mismatch") }
+        // Keep Apple-provided purchase/license metadata. Never decrypt or re-sign.
+        if err := s.store.ReplicateSinf(appstore.ReplicateSinfInput{Sinfs:result.Sinfs, PackagePath:staged}); err != nil { return fail("license_metadata_failed") }
+        minimumOS, actualBundle, actualVersion = minimum, bundle, version
+    }
     src, err := os.Open(staged)
     if err != nil { return fail("download_failed") }
     defer src.Close()
@@ -253,5 +369,5 @@ func (s *session) download(req request) response {
         _ = os.Remove(req.Path)
         return fail("destination_unavailable")
     }
-    return response{Status:"ok"}
+    return response{Status:"ok",MinimumOS:minimumOS,BundleID:actualBundle,ActualVersion:actualVersion}
 }

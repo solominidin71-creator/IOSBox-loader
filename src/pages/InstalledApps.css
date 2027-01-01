@@ -88,3 +88,23 @@
 .documents-export-message { border:1px solid var(--line); background:var(--surface); padding:.75rem; border-radius:12px; overflow-wrap:anywhere; user-select:text; }
 
 .store-app-card .store-row-actions button:only-child { grid-column:1/-1; }
+
+/* iOSBox catalog and version sheet */
+.catalog-controls {display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between;margin:10px 0;}
+.catalog-controls label {display:flex;align-items:center;gap:9px;min-width:0;}
+.catalog-controls select {max-width:230px;}
+.version-picker {width:min(590px, 72vw);max-width:100%;display:flex;flex-direction:column;gap:12px;}
+.version-picker h2,.version-picker h3,.version-picker p {margin:0;}
+.version-picker h2 {overflow-wrap:anywhere;}
+.version-picker .catalog-controls {margin:0;}
+.version-rows {display:grid;gap:6px;max-height:230px;overflow:auto;padding:3px;}
+.version-rows label {display:flex;align-items:center;gap:12px;padding:10px;border:1px solid currentColor;border-color:color-mix(in srgb,currentColor 15%,transparent);border-radius:8px;cursor:pointer;}
+.version-rows label.selected {border-color:#2683e8;background:rgba(38,131,232,.12);}
+.version-rows label span:first-of-type {display:grid;flex:1;gap:3px;min-width:0;overflow-wrap:anywhere;}
+.version-rows small {opacity:.75;font-size:.81em;}
+.version-latest {color:#2683e8;font-size:.85em;}
+.version-download {width:100%;min-height:44px;}
+
+.store-app-card .store-row-actions .store-latest-download {grid-column:1/-1;}
+.version-install-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+.version-install-actions button {display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;}

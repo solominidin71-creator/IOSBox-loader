@@ -61,6 +61,15 @@ pub struct StoreApp {
     kind: Option<String>,
     icon_url: Option<String>,
     artist: Option<String>,
+    genre: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoreVersion {
+    id: String,
+    display_version: Option<String>,
+    release_date: Option<String>,
+    latest: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -74,12 +83,17 @@ pub struct StoreResponse {
     page: Option<u32>,
     total: Option<u32>,
     count: Option<u32>,
+    versions: Option<Vec<StoreVersion>>,
+    version: Option<StoreVersion>,
+    minimum_os: Option<String>,
+    bundle_id: Option<String>,
+    actual_version: Option<String>,
 }
 
 impl StoreResponse {
     fn signed_out() -> Self {
         Self { bridge:true, status:"signed_out".into(), email:None, country:None, error_code:None,
-            apps:None, page:None, total:None, count:None }
+            apps:None, page:None, total:None, count:None, versions:None, version:None, minimum_os:None, bundle_id:None, actual_version:None }
     }
 }
 
@@ -203,12 +217,130 @@ pub fn appstore_logout(state: State<'_, AppStoreBridgeState>) {
 }
 
 #[tauri::command]
-pub async fn appstore_download(app: AppHandle, state: State<'_, AppStoreBridgeState>, id: String, path: String) -> Result<StoreResponse, AppError> {
+pub async fn appstore_download(app: AppHandle, state: State<'_, AppStoreBridgeState>, id: String, path: String, version_id: Option<String>) -> Result<StoreResponse, AppError> {
+    if version_id.as_ref().is_some_and(|v| !valid_version_id(v)) { return Err(AppError::Misc("Invalid version ID".into())); }
     let target = std::path::Path::new(&path);
     if id.parse::<u64>().ok().filter(|n| *n > 0).is_none() || !target.is_absolute() ||
         !target.extension().and_then(|s| s.to_str()).is_some_and(|s| s.eq_ignore_ascii_case("ipa")) {
         return Err(AppError::Misc("Invalid download destination".into()));
     }
     let epoch = state.0.epoch.load(Ordering::SeqCst);
-    call(app, state.0.clone(), epoch, json!({"action":"download","id":id,"path":path}), false).await
+    call(app, state.0.clone(), epoch, json!({"action":"download","id":id,"path":path,"versionId":version_id.unwrap_or_default()}), false).await
+}
+
+fn valid_version_id(id: &str) -> bool {
+    id.parse::<u64>().ok().is_some_and(|n| n > 0 && n.to_string() == id)
+}
+
+#[tauri::command]
+pub async fn appstore_versions(app: AppHandle, state: State<'_, AppStoreBridgeState>, id: String) -> Result<StoreResponse, AppError> {
+    if !valid_version_id(&id) { return Err(AppError::Misc("Invalid app ID".into())); }
+    let epoch = state.0.epoch.load(Ordering::SeqCst);
+    call(app, state.0.clone(), epoch, json!({"action":"versions","id":id}), false).await
+}
+
+#[tauri::command]
+pub async fn appstore_version_metadata(app: AppHandle, state: State<'_, AppStoreBridgeState>, id: String, version_id: String) -> Result<StoreResponse, AppError> {
+    if !valid_version_id(&id) || !valid_version_id(&version_id) { return Err(AppError::Misc("Invalid version ID".into())); }
+    let epoch = state.0.epoch.load(Ordering::SeqCst);
+    call(app, state.0.clone(), epoch, json!({"action":"version_metadata","id":id,"versionId":version_id}), false).await
+}
+
+// Compare numeric iOS/app marketing versions; unknown formats are not guessed.
+fn numeric_version(value: &str) -> Option<Vec<u64>> {
+    if value.is_empty() || value.len()>64 { return None; }
+    let mut parts: Vec<u64> = value.split('.').map(|p| p.parse::<u64>().ok()).collect::<Option<_>>()?;
+    while parts.last()==Some(&0) && parts.len()>1 { parts.pop(); }
+    Some(parts)
+}
+
+#[tauri::command]
+pub async fn appstore_install_version(
+    app: AppHandle, state: State<'_, AppStoreBridgeState>,
+    device_state: State<'_, crate::device::DeviceInfoMutex>,
+    id: String, version_id: String, expected_udid: String, rollback: bool,
+) -> Result<(), AppError> {
+    use idevice::{IdeviceService, afc::{AfcClient, opcode::AfcFopenMode}, installation_proxy::InstallationProxyClient};
+    use tokio::io::AsyncReadExt;
+    let err = |s: &str| AppError::Misc(s.into());
+    if !valid_version_id(&id) || !valid_version_id(&version_id) { return Err(err("invalid_input")); }
+    let selected = || {
+        device_state.lock().ok().and_then(|d| d.as_ref().map(|d|d.info.clone()))
+            .filter(|d| d.udid==expected_udid && d.connection_type=="USB")
+            .ok_or_else(||err("install_connect_usb"))
+    };
+    let device=selected()?;
+    let epoch=state.0.epoch.load(Ordering::SeqCst);
+    let root=app.path().app_local_data_dir().map_err(|_|err("destination_unavailable"))?.join("PendingAppInstall");
+    tokio::fs::create_dir_all(&root).await.map_err(|_|err("destination_unavailable"))?;
+    if std::fs::symlink_metadata(&root).map_or(true,|m|!m.is_dir()||m.file_type().is_symlink()) {return Err(err("destination_unavailable"));}
+    let job=uuid::Uuid::new_v4().to_string();
+    let folder=root.join(&job);
+    tokio::fs::create_dir(&folder).await.map_err(|_|err("destination_unavailable"))?;
+    let path=folder.join("app.ipa");
+    let result=async {
+        let reply=call(app.clone(),state.0.clone(),epoch,json!({"action":"download","id":id,"versionId":version_id,"path":path}),false).await?;
+        if reply.status!="ok" {return Err(err("install_download_failed"));}
+        let bundle=reply.bundle_id.as_deref().filter(|v|!v.is_empty()&&v.len()<=255).ok_or_else(||err("install_metadata_missing"))?;
+        let version=reply.actual_version.as_deref().ok_or_else(||err("install_metadata_missing"))?;
+        let minimum=reply.minimum_os.as_deref().and_then(numeric_version).ok_or_else(||err("install_metadata_missing"))?;
+        let os=numeric_version(&device.version).ok_or_else(||err("install_metadata_missing"))?;
+        if os<minimum {return Err(err("install_incompatible"));}
+        if state.0.epoch.load(Ordering::SeqCst)!=epoch {return Err(err("session_expired"));}
+        let current=selected()?;
+        let provider=crate::device::get_provider(&current).await.map_err(|_|err("install_connect_usb"))?;
+        let mut proxy=InstallationProxyClient::connect(&provider).await.map_err(|_|err("install_connect_usb"))?;
+        let installed=proxy.get_apps(Some("User"),None).await.map_err(|_|err("install_device_check_failed"))?;
+        let existing=installed.get(bundle);
+        if rollback && existing.is_none(){return Err(err("install_not_installed"));}
+        if let Some(info)=existing {
+            let from=info.as_dictionary().and_then(|d|d.get("CFBundleShortVersionString")).and_then(|v|v.as_string()).and_then(numeric_version).ok_or_else(||err("install_metadata_missing"))?;
+            let to=numeric_version(version).ok_or_else(||err("install_metadata_missing"))?;
+            if rollback && to>=from {return Err(err("install_not_older"));}
+            if !rollback && to<from {return Err(err("install_use_rollback"));}
+        }
+        let mut afc=AfcClient::connect(&provider).await.map_err(|_|err("install_connect_usb"))?;
+        if afc.list_dir("PublicStaging").await.is_err(){afc.mk_dir("PublicStaging").await.map_err(|_|err("install_transfer_failed"))?;}
+        let remote=format!("PublicStaging/iosbox-{job}.ipa");
+        let transfer=async {
+            let mut input=tokio::fs::File::open(&path).await.map_err(|_|err("install_transfer_failed"))?;
+            let mut output=afc.open(remote.clone(),AfcFopenMode::WrOnly).await.map_err(|_|err("install_transfer_failed"))?;
+            let mut buf=vec![0u8;256*1024];
+            loop {
+                let read=input.read(&mut buf).await.map_err(|_|err("install_transfer_failed"))?;
+                if read==0 {break;}
+                output.write_entire(&buf[..read]).await.map_err(|_|err("install_transfer_failed"))?;
+            }
+            output.close().await.map_err(|_|err("install_transfer_failed"))
+        }.await;
+        let installed_result=async {
+            transfer?;
+            selected()?;
+            if state.0.epoch.load(Ordering::SeqCst)!=epoch {return Err(err("session_expired"));}
+            // Never uninstall an existing app or bypass iOS signature/license checks.
+            let mut options=plist::Dictionary::new();
+            options.insert("PackageType".into(),plist::Value::String("Customer".into()));
+            let options=Some(plist::Value::Dictionary(options));
+            let res=if existing.is_some(){proxy.upgrade(remote.clone(),options).await}else{proxy.install(remote.clone(),options).await};
+            res.map_err(|_|err("install_rejected"))?;
+            let actual=proxy.get_apps(Some("User"),None).await.map_err(|_|err("install_verification_failed"))?;
+            if actual.get(bundle).and_then(|v|v.as_dictionary()).and_then(|d|d.get("CFBundleShortVersionString")).and_then(|v|v.as_string())!=Some(version) {
+                return Err(err("install_verification_failed"));
+            }
+            Ok(())
+        }.await;
+        let _=afc.remove(remote).await;
+        installed_result
+    }.await;
+    let _=tokio::fs::remove_dir_all(&folder).await;
+    result
+}
+#[cfg(test)]
+mod version_tests {
+    use super::*;
+    #[test] fn compares_dotted_versions() {
+        assert!(numeric_version("16.7.16")>numeric_version("15.0"));
+        assert_eq!(numeric_version("17.0"),numeric_version("17"));
+        assert!(numeric_version("17-beta").is_none());
+    }
 }

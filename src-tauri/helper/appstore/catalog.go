@@ -160,6 +160,7 @@ type catalogItem struct {
     ID int64 `json:"trackId"`
     Artwork string `json:"artworkUrl100"`
     Artist string `json:"artistName"`
+    Genre string `json:"primaryGenreName"`
 }
 
 func safeArtwork(raw string) string {

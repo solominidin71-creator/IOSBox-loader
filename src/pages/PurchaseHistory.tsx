@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { open, save } from "@tauri-apps/plugin-dialog";
+import { ask, open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { FiBookOpen, FiUpload, FiSearch, FiRefreshCw, FiDownload, FiSmartphone, FiGlobe } from "react-icons/fi";
+import { FiBookOpen, FiUpload, FiSearch, FiRefreshCw, FiDownload, FiSmartphone, FiGlobe, FiLayers } from "react-icons/fi";
 import { useTranslation } from "react-i18next";
 import type { DeviceInfo } from "../Device";
 import "./InstalledApps.css";
+import { Modal } from "../components/Modal";
 
 type PurchasedApp = {
   id: string | null;
@@ -16,8 +17,10 @@ type PurchasedApp = {
   kind: string | null;
   iconUrl?: string | null;
   artist?: string | null;
+  genre?: string | null;
 };
 
+type StoreVersion = {id:string;displayVersion?:string|null;releaseDate?:string|null;latest:boolean};
 type StoreReply = {
   status: "signed_out" | "signed_in" | "two_factor" | "ok" | "error";
   email?: string | null;
@@ -27,10 +30,13 @@ type StoreReply = {
   page?: number | null;
   total?: number | null;
   count?: number | null;
+  versions?: StoreVersion[] | null;
+  version?: StoreVersion | null;
+  minimumOs?: string | null;
 };
 const appKey = (app: PurchasedApp) => app.id ? "id:" + app.id : "bundle:" + app.bundleId;
 
-type DownloadJob = { id: string; name: string; path: string; status: "queued" | "running" | "done" | "failed"; error?: string };
+type DownloadJob = { id: string; name: string; path: string; status: "queued" | "running" | "done" | "failed"; error?: string; versionId?: string; minimumOs?: string };
 const mobileApp = (app: PurchasedApp) => (app.kind ?? "").split(", ").some(kind => kind === "iphone" || kind === "ipad");
 function AppIcon({ app }: { app: PurchasedApp }) {
   const [failed, setFailed] = useState(false);
@@ -39,7 +45,7 @@ function AppIcon({ app }: { app: PurchasedApp }) {
     <FiBookOpen aria-hidden="true"/>}</span>;
 }
 export type StoreAuthState = "connecting" | "connected" | "verify" | "required";
-export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthState }: { device: DeviceInfo | null; primaryEmail: string | null; onQueueActive: (active: boolean) => void; onAuthState: (value: {accountKey:string;status:StoreAuthState}) => void }) {
+export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthState, catalogMode=false }: { catalogMode?:boolean; device: DeviceInfo | null; primaryEmail: string | null; onQueueActive: (active: boolean) => void; onAuthState: (value: {accountKey:string;status:StoreAuthState}) => void }) {
   const { t } = useTranslation();
   const [apps, setApps] = useState<PurchasedApp[] | null>(null);
   const [source, setSource] = useState<"import" | "live">("import");
@@ -47,6 +53,10 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthSta
   const [country, setCountry] = useState("");
   const [queue, setQueue] = useState<DownloadJob[]>([]);
   const [choosing, setChoosing] = useState(false);
+  const [versionApp,setVersionApp]=useState<PurchasedApp|null>(null);
+  const [genre,setGenre]=useState("");
+  const loadAllStop=useRef(false);
+  const [loadingAll,setLoadingAll]=useState(false);
   const [installChoice, setInstallChoice] = useState<PurchasedApp | null>(null);
   const running = useRef(false);
   const queueActive = queue.some(job => job.status === "queued" || job.status === "running");
@@ -66,11 +76,13 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthSta
   const [comparison, setComparison] = useState<{ udid: string; installed: Set<string> } | null>(null);
   const [onlyMissing, setOnlyMissing] = useState(false);
   const installed = comparison?.udid === device?.udid ? comparison?.installed : undefined;
+  const genres=useMemo(()=>Array.from(new Set((apps??[]).map(app=>app.genre).filter((g):g is string=>!!g))).sort((a,b)=>a.localeCompare(b)),[apps]);
   const filtered = useMemo(() => (apps ?? []).filter(app =>
+    (!catalogMode || (mobileApp(app) && (!genre || app.genre===genre))) &&
     (!onlyMissing || !installed || (!!app.bundleId && !installed.has(app.bundleId))) &&
     [app.name, app.bundleId, app.id, app.version].some(value =>
       value?.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())
-    )), [apps, query, installed, onlyMissing]);
+    )).sort((a,b)=>catalogMode?a.name.localeCompare(b.name):0), [apps, query, installed, onlyMissing, catalogMode,genre]);
 
   const fetchLive = async (target: number) => {
     const reply = await invoke<StoreReply>("appstore_list", { page: target });
@@ -86,7 +98,8 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthSta
     setSource("live");
     setPage(reply.page ?? target);
     setTotal(reply.total ?? rows.length);
-    setHasMore((reply.count ?? rows.length) > 0 && target * 100 < (reply.total ?? 0) && target < 200);
+    const more=(reply.count ?? rows.length) > 0 && target * 100 < (reply.total ?? 0) && target < 200;
+    setHasMore(more);
     setApps(previous => {
       const result = new Map<string, PurchasedApp>();
       if (target > 1) for (const app of previous ?? []) result.set(appKey(app), app);
@@ -97,6 +110,7 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthSta
       setOnlyMissing(false);
       setComparison(null);
     }
+    return more;
   };
 
   useEffect(() => {
@@ -161,17 +175,18 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthSta
     } finally { setBusy(false); }
   };
 
-  useEffect(() => { onQueueActive(queueActive || choosing); }, [queueActive, choosing, onQueueActive]);
+  useEffect(() => { onQueueActive(queueActive || choosing || !!versionApp || loadingAll); }, [queueActive, choosing, versionApp, loadingAll, onQueueActive]);
+  useEffect(()=>()=>{loadAllStop.current=true;},[]);
   useEffect(() => {
     if (running.current) return;
     const job = queue.find(item => item.status === "queued");
     if (!job) return;
     running.current = true;
     setQueue(previous => previous.map<DownloadJob>(item => item === job ? {...item, status:"running"} : item));
-    void invoke<StoreReply>("appstore_download", {id:job.id, path:job.path}).then(reply => {
+    void invoke<StoreReply>("appstore_download", {id:job.id, path:job.path, versionId:job.versionId??null}).then(reply => {
       running.current = false;
       setQueue(previous => previous.map<DownloadJob>(item => item.path === job.path && item.status === "running" ?
-        {...item,status:reply.status === "ok" ? "done" : "failed",error:reply.status === "ok" ? undefined : reply.errorCode ?? "session_expired"} : item));
+        {...item,status:reply.status === "ok" ? "done" : "failed",error:reply.status === "ok" ? undefined : reply.errorCode ?? "session_expired",minimumOs:reply.minimumOs??undefined} : item));
     }).catch(() => {
       running.current = false;
       setQueue(previous => previous.map<DownloadJob>(item => item.path === job.path && item.status === "running" ?
@@ -179,16 +194,16 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthSta
     });
   }, [queue]);
 
-  const enqueue = async (app: PurchasedApp) => {
-    if (!app.id || !account || source !== "live" || !mobileApp(app)) return;
+  const enqueue = async (app: PurchasedApp, selected?:StoreVersion) => {
+    if (!app.id || !account || source !== "live" || !mobileApp(app) || (selected && !selected.displayVersion)) return;
     onQueueActive(true);
     setChoosing(true);
     try {
-      const path = await save({defaultPath:"app-"+app.id+".ipa",filters:[{name:"IPA",extensions:["ipa"]}]});
+      const path = await save({defaultPath:"app-"+app.id+(selected? "-"+selected.id:"")+".ipa",filters:[{name:"IPA",extensions:["ipa"]}]});
       if (!path) return;
       const id = app.id;
       setQueue(previous => previous.some(item => item.path === path && (item.status === "running" || item.status === "queued")) ? previous :
-        [...previous,{id,name:app.name,path,status:"queued" as const}]);
+        [...previous,{id,name:app.name+(selected? " · "+selected.displayVersion:""),path,versionId:selected?.id,status:"queued" as const}]);
     } catch { setError(t("purchase_history.download_error")); }
     finally { setChoosing(false); }
   };
@@ -202,6 +217,16 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthSta
     finally { setBusy(false); }
   };
 
+  const loadAll = async () => {
+    if(busy||!account||!hasMore||source!=="live")return;
+    setLoadingAll(true);setBusy(true);setError("");loadAllStop.current=false;
+    try{
+      for(let next=page+1;next<=200&&!loadAllStop.current;next++){
+        if(!await fetchLive(next))break;
+      }
+    }catch{setError(t("purchase_history.history_failed"));}
+    finally{setLoadingAll(false);setBusy(false);}
+  };
   const logout = async () => {
     setBusy(true);
     setError("");
@@ -211,6 +236,7 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthSta
       setAccount(null);
       setCountry("");
       setQueue([]);
+      setVersionApp(null);setGenre("");
       setApps(null);
       setPage(0);
       setTotal(0);
@@ -258,8 +284,8 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthSta
   return <section className="installed-apps purchase-history">
     <header className="installed-apps-header">
       <div>
-        <h2>{t("purchase_history.title")}</h2>
-        <p>{t("purchase_history.live_subtitle")}</p>
+        <h2>{t(catalogMode?"versions.catalog":"purchase_history.title")}</h2>
+        <p>{t(catalogMode?"versions.catalog_description":"purchase_history.live_subtitle")}</p>
       </div>
       <button disabled={busy || checking || queueActive || choosing} onClick={load}><FiUpload aria-hidden="true"/> {t("purchase_history.import")}</button>
     </header>
@@ -292,7 +318,7 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthSta
     {queue.length > 0 && <section className="store-downloads" aria-label={t("purchase_history.download_queue")}>
       <div className="store-download-title"><strong>{t("purchase_history.download_queue")}</strong><button disabled={queueActive} onClick={() => setQueue([])}>{t("purchase_history.clear_queue")}</button></div>
       {queue.map((job,index) => <div className="store-download-row" key={job.path+index}>
-        <span className="store-job-name">{job.name}</span><span className={"store-job-state store-job-"+job.status}>{t("purchase_history.job_"+job.status)}{job.error ? " · "+job.error : ""}</span>
+        <span className="store-job-name">{job.name}</span><span className={"store-job-state store-job-"+job.status}>{t("purchase_history.job_"+job.status)}{job.error ? " · "+job.error : ""}{job.minimumOs ? " · iOS "+job.minimumOs+"+" : ""}</span>
         {job.status === "queued" && <button onClick={() => setQueue(previous => previous.filter(item => item !== job))}>{t("common.cancel")}</button>}
       </div>)}
       {queueActive && <p>{t("purchase_history.keep_open")}</p>}
@@ -325,11 +351,12 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthSta
         <button disabled={!device || busy || queueActive} onClick={compare}><FiRefreshCw aria-hidden="true"/> {t("purchase_history.compare")}</button>
         {installed && <label className="installed-apps-filter"><input type="checkbox" checked={onlyMissing} onChange={e => setOnlyMissing(e.target.checked)}/>{t("purchase_history.missing_only")}</label>}
       </div>
+      {catalogMode && <div className="catalog-controls"><label>{t("versions.category")} <select value={genre} onChange={e=>setGenre(e.target.value)}><option value="">{t("versions.all_categories")}</option>{genres.map(g=><option key={g}>{g}</option>)}</select></label></div>}
       <p role="status" className="installed-apps-summary">{t("installed_apps.count", { shown: filtered.length, total: apps.length })}
         {source === "live" && " · " + t("purchase_history.live_total", { loaded: apps.length, total })}
       </p>
       {filtered.length === 0 && <p>{t("installed_apps.empty")}</p>}
-      <ul className="store-app-grid" aria-label={t("purchase_history.title")}>
+      <ul className="store-app-grid" aria-label={t(catalogMode?"versions.catalog":"purchase_history.title")}>
         {filtered.map(app => <li key={appKey(app)} className="store-app-card">
           <div className="store-card-main">
           <AppIcon key={app.iconUrl ?? ""} app={app}/>
@@ -345,13 +372,115 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthSta
           </div>
           <details className="store-card-details"><summary>{t("common.more_details")}</summary><span className="installed-app-bundle">{[app.bundleId, app.id ? "App Store ID: " + app.id : null].filter(Boolean).join(" · ")}</span></details>
             {source === "live" && app.id && /^\d+$/.test(app.id) && <div className="store-row-actions">
-              <button onClick={() => setInstallChoice(app)}><FiSmartphone aria-hidden="true"/>{t("purchase_history.on_iphone")}</button>
-              {mobileApp(app) && <button disabled={!account || busy || checking || choosing || queue.some(job => job.id === app.id && (job.status === "queued" || job.status === "running"))} onClick={() => enqueue(app)}><FiDownload aria-hidden="true"/>{t("purchase_history.download")}</button>}
+              <button disabled={busy || checking || queueActive || choosing} onClick={() => setInstallChoice(app)}><FiSmartphone aria-hidden="true"/>{t("purchase_history.on_iphone")}</button>
+              {mobileApp(app) && <button disabled={!account || busy || checking || choosing || queue.some(job => job.id === app.id && (job.status === "queued" || job.status === "running"))} onClick={() => setVersionApp(app)}><FiLayers aria-hidden="true"/>{t("versions.choose")}</button>}
+              {mobileApp(app) && <button className="store-latest-download" disabled={!account||busy||checking||choosing||queue.some(job=>job.id===app.id&&(job.status==="queued"||job.status==="running"))} onClick={()=>void enqueue(app)}><FiDownload aria-hidden="true"/>{t("versions.download_latest")}</button>}
             </div>}
         </li>)}
       </ul>
-      {source === "live" && hasMore && <button type="button" disabled={busy || queueActive} onClick={() => refreshLive(page + 1)}>{t("purchase_history.more")}</button>}
+      {source === "live" && hasMore && <div className="catalog-controls"><button type="button" disabled={busy || queueActive} onClick={() => refreshLive(page + 1)}>{t("purchase_history.more")}</button><button type="button" disabled={busy||queueActive} onClick={()=>void loadAll()}>{t("versions.load_all")}</button>{loadingAll&&<button onClick={()=>{loadAllStop.current=true;}}>{t("common.cancel")}</button>}</div>}
       <p className="installed-apps-note">{t(source === "live" ? "purchase_history.live_notice" : "purchase_history.imported_notice")}</p>
     </>}
+    {versionApp && <VersionPicker key={versionApp.id} app={versionApp} device={device} close={()=>setVersionApp(null)} onDownload={async(v)=>{await enqueue(versionApp,v);setVersionApp(null);}}/>}
   </section>;
+}
+
+function VersionPicker({app,device,close,onDownload}:{app:PurchasedApp;device:DeviceInfo|null;close:()=>void;onDownload:(v:StoreVersion)=>Promise<void>}) {
+  const {t}=useTranslation();
+  const [versions,setVersions]=useState<StoreVersion[]>([]);
+  const [selected,setSelected]=useState("");
+  const [filter,setFilter]=useState("");
+  const [loading,setLoading]=useState(true);
+  const [resolving,setResolving]=useState(false);
+  const [saving,setSaving]=useState(false);
+  const [installing,setInstalling]=useState(false);
+  const [installedMessage,setInstalledMessage]=useState("");
+  const [batch,setBatch]=useState(false);
+  const batchCancel=useRef(false);
+  const [error,setError]=useState("");
+  const [reload,setReload]=useState(0);
+  const [retry,setRetry]=useState(0);
+  const active=useRef(true);
+  useEffect(()=>{active.current=true;return()=>{active.current=false;batchCancel.current=true;};},[]);
+  useEffect(()=>{
+    let live=true;
+    setLoading(true);setError("");setVersions([]);setSelected("");
+    invoke<StoreReply>("appstore_versions",{id:app.id}).then(r=>{
+      if(!live)return;
+      if(r.status!=="ok"){setError(r.errorCode??"versions_failed");return;}
+      const rows=r.versions??[];
+      setVersions(rows);setSelected(rows.find(v=>v.latest)?.id??rows[0]?.id??"");
+    }).catch(()=>{if(live)setError("bridge_unavailable");}).finally(()=>{if(live)setLoading(false);});
+    return()=>{live=false;};
+  },[app.id,reload]);
+  const chosen=versions.find(v=>v.id===selected);
+  useEffect(()=>{
+    if(loading||!selected||chosen?.displayVersion)return;
+    let live=true;
+    setResolving(true);setError("");
+    invoke<StoreReply>("appstore_version_metadata",{id:app.id,versionId:selected}).then(r=>{
+      if(!live)return;
+      if(r.status!=="ok"||!r.version?.displayVersion){setError(r.errorCode??"version_metadata_failed");return;}
+      const meta=r.version;
+      setVersions(prev=>prev.map(v=>v.id===meta.id?meta:v));
+    }).catch(()=>{if(live)setError("bridge_unavailable");}).finally(()=>{if(live)setResolving(false);});
+    return()=>{live=false;};
+  },[app.id,selected,loading,retry]);
+  const resolveMore=async()=>{
+    if(batch||resolving||loading||saving||installing)return;
+    const pending=versions.filter(v=>!v.displayVersion).slice(0,5);
+    setBatch(true);batchCancel.current=false;setError("");
+    try{
+      for(const row of pending){
+        if(!active.current||batchCancel.current) break;
+        const r=await invoke<StoreReply>("appstore_version_metadata",{id:app.id,versionId:row.id});
+        if(!active.current||batchCancel.current) break;
+        if(r.status!=="ok"||!r.version?.displayVersion){setError(r.errorCode??"version_metadata_failed");break;}
+        const meta=r.version;
+        setVersions(prev=>prev.map(v=>v.id===meta.id?meta:v));
+      }
+    }catch{if(active.current)setError("bridge_unavailable");}
+    finally{if(active.current)setBatch(false);}
+  };
+  const install=async(rollback:boolean)=>{
+    if(!chosen?.displayVersion||!device||device.connectionType!=="USB"||loading||saving||batch||resolving||installing)return;
+    setInstalling(true);setError("");setInstalledMessage("");
+    try {
+      const confirmed=await ask(t(rollback?"versions.confirm_rollback":"versions.confirm_install",{app:app.name,version:chosen.displayVersion,device:device.name}));
+      if(!confirmed)return;
+      await invoke("appstore_install_version",{id:app.id,versionId:chosen.id,expectedUdid:device.udid,rollback});
+      if(active.current)setInstalledMessage(t("versions.installed",{version:chosen.displayVersion}));
+    }catch(e){
+      if(active.current){
+        const code=typeof e==="object"&&e!==null&&"message" in e?String(e.message):"";
+        const known=["install_connect_usb","install_metadata_missing","install_incompatible","install_not_installed","install_not_older","install_use_rollback","install_rejected","install_verification_failed","install_download_failed","install_device_check_failed","install_transfer_failed","session_expired"];
+        setError(known.includes(code)?t("versions."+code):t("versions.install_failed"));
+      }
+    }finally{if(active.current)setInstalling(false);}
+  };
+  const visible=versions.filter(v=>[v.id,v.displayVersion].some(value=>value?.toLocaleLowerCase().includes(filter.trim().toLocaleLowerCase())));
+  return <Modal isOpen close={saving||installing?undefined:close}>
+    <section className="version-picker" role="dialog" aria-label={t("versions.choose")}>
+      <div className="store-card-main"><AppIcon app={app}/><div className="installed-app-info"><h2>{app.name}</h2><span>{app.artist}</span><span>{t("versions.owned")}</span></div></div>
+      {device&&<p>{device.name} · iOS {device.version}</p>}
+      <div className="catalog-controls"><h3>{t("versions.choose")} ({versions.length})</h3><button disabled={loading||resolving||saving||batch||installing} onClick={()=>setReload(n=>n+1)}>{t("common.refresh")}</button></div>
+      <input type="search" aria-label={t("installed_apps.search")} placeholder={t("installed_apps.search")} value={filter} onChange={e=>setFilter(e.target.value)}/>
+      {loading&&<p role="status">{t("versions.loading")}</p>}
+      {!loading&&!versions.length&&!error&&<p>{t("versions.empty")}</p>}
+      <div className="version-rows" role="radiogroup" aria-label={t("versions.choose")}>{visible.map(v=><label key={v.id} className={selected===v.id?"selected":""}>
+        <input type="radio" name="app-version" checked={selected===v.id} disabled={resolving||saving||batch||installing} onChange={()=>{setError("");setSelected(v.id);}}/>
+        <span><strong>{v.displayVersion?("v"+v.displayVersion):t("versions.build_label",{id:v.id})}</strong>{v.displayVersion&&<small>{t("versions.build_label",{id:v.id})}</small>}</span>
+        {v.latest&&<span className="version-latest">{t("versions.latest")}</span>}{v.releaseDate&&<small>{v.releaseDate}</small>}
+      </label>)}</div>
+      {resolving&&<p role="status">{t("versions.loading_metadata")}</p>}
+      {versions.some(v=>!v.displayVersion)&&<div className="catalog-controls"><button disabled={loading||resolving||saving||batch||installing} onClick={()=>void resolveMore()}>{t("versions.resolve_more")}</button>{batch&&<button onClick={()=>{batchCancel.current=true;}}>{t("common.cancel")}</button>}</div>}
+      {error&&<p role="alert">{t("versions.error")} ({error}) {chosen&&!chosen.displayVersion&&<button disabled={resolving||batch||installing} onClick={()=>setRetry(n=>n+1)}>{t("common.refresh")}</button>}</p>}
+      <p className="installed-apps-note">{t("versions.compatibility_notice")}</p>
+      <button className="version-download" disabled={!chosen?.displayVersion||loading||resolving||saving||batch||installing} onClick={async()=>{if(!chosen)return;setSaving(true);try{await onDownload(chosen);}finally{if(active.current)setSaving(false);}}}><FiDownload aria-hidden="true"/> {t("versions.download")}</button>
+      <div className="version-install-actions"><button disabled={!device||device.connectionType!=="USB"||!chosen?.displayVersion||loading||resolving||saving||batch||installing} onClick={()=>void install(false)}><FiSmartphone aria-hidden="true"/> {t("versions.install")}</button><button disabled={!device||device.connectionType!=="USB"||!chosen?.displayVersion||loading||resolving||saving||batch||installing} onClick={()=>void install(true)}>{t("versions.rollback")}</button></div>
+      {installing&&<p role="status">{t("versions.installing")}</p>}
+      {installedMessage&&<p role="status">{installedMessage}</p>}
+      <p className="installed-apps-note">{t("versions.install_notice")}</p>
+    </section>
+  </Modal>;
 }
