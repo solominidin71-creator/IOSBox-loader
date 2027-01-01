@@ -546,6 +546,8 @@
     "on_device": "Found on iPhone",
     "device_notice": "Installation on the device does not prove a license for this Apple ID. Availability is checked with Apple.",
     "no_store_id": "The iPhone did not report an App Store ID; checking by name is unreliable.",
+    "restore_available": "Available for you to restore",
+    "restore_hint": "Green means Apple returned available versions for the current Apple Account. Installation depends on license and compatibility; app data is not restored by this check.",
     "access_verified": "Apple returned available versions",
     "access_unverified": "Checking access for the current Apple ID",
     "license_required": "Apple did not confirm a license for this app on the current account.",

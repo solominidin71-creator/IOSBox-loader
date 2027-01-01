@@ -52,6 +52,10 @@ function AppIcon({ app }: { app: PurchasedApp }) {
     <img src={app.iconUrl} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} /> :
     <FiBookOpen aria-hidden="true"/>}</span>;
 }
+function RestoreAvailabilityBadge() {
+  const {t}=useTranslation();
+  return <span className="catalog-restore-badge" title={t("reference_catalog.restore_hint")}><FiCheckCircle aria-hidden="true"/>{t("reference_catalog.restore_available")}</span>;
+}
 const loginErrorKey=(code?:string|null)=>code==="apple_http_204"?"purchase_history.apple_http_204":code==="apple_http_429"||code==="apple_rate_limit"?"purchase_history.apple_rate_limit":code==="apple_response"?"purchase_history.apple_response":"purchase_history.login_failed";
 export type StoreAuthState = "connecting" | "connected" | "verify" | "required";
 export type DeviceConnectionStatus = "checking"|"connected"|"disconnected"|"unknown"|"unselected";
@@ -429,6 +433,7 @@ export function PurchaseHistory({ device, deviceConnection, primaryEmail, onQueu
   const availableRefs=unmatched.filter(row=>probeResults[row.id]?.status==="available");
   const availableCount=new Set([...availableRefs.map(row=>row.id),...localCandidates.filter(app=>!!app.storeId&&probeResults[app.storeId]?.status==="available").map(app=>app.storeId)]).size;
   const hasAccessCandidates=unmatched.length>0||localCandidates.some(app=>!!app.storeId);
+  const isRestoreAvailable=(id?:string|null)=>!!(source==="live"&&account&&id&&probeResults[id]?.status==="available"&&probeResults[id]?.versions.length);
   const shownReferences=(availableOnly?availableRefs:unmatched).filter(row=>!onlyMissing||!deviceApps?.some(app=>app.storeId===row.id));
   const shownReferenceCount=referenceGroup==="all"&&!searchTerm?referenceLimit:shownReferences.length;
   const shownLocalCandidates=(!onlyMissing&&(referenceGroup!=="all"||!!searchTerm)?localCandidates:[]).filter(app=>!availableOnly||!!app.storeId&&probeResults[app.storeId]?.status==="available");
@@ -519,7 +524,7 @@ export function PurchaseHistory({ device, deviceConnection, primaryEmail, onQueu
             <div className="catalog-scan-copy"><strong>{t("reference_catalog.auto_title")}</strong><span>{t(scanFinished?"reference_catalog.scan_complete":scanPaused?"reference_catalog.scan_paused":scanRunning?"reference_catalog.scan_running":scanIds.length?"reference_catalog.scan_waiting":"reference_catalog.select_collection")}</span></div>
           </div>
           <div className="catalog-scan-actions">
-            <span className="catalog-scan-found"><FiCheckCircle aria-hidden="true"/>{t("reference_catalog.found_count",{count:availableCount})}</span>
+            <span className={"catalog-scan-found"+(availableCount>0?" has-available":"")}><FiCheckCircle aria-hidden="true"/>{t("reference_catalog.found_count",{count:availableCount})}</span>
             {scanRunning?<button type="button" onClick={()=>setScanPaused(true)}><FiPause aria-hidden="true"/>{t("reference_catalog.pause")}</button>:scanPaused&&!scanFinished?<button type="button" onClick={resumeProbe}><FiPlay aria-hidden="true"/>{t("reference_catalog.resume")}</button>:null}
             {referenceGroup==="all"&&!searchTerm&&!scanAll&&<button type="button" onClick={()=>{setScanAll(true);resumeProbe();}}>{t("reference_catalog.scan_all")}</button>}
             {scanIds.some(id=>probeResults[id]?.status==="unknown")&&!scanRunning&&<button type="button" onClick={retryUnknown}>{t("reference_catalog.retry_unknown")}</button>}
@@ -530,12 +535,13 @@ export function PurchaseHistory({ device, deviceConnection, primaryEmail, onQueu
       </section>}
       {filtered.length===0&&shownReferences.length===0&&shownLocalCandidates.length===0&&!scanRunning&&<p>{t(availableOnly&&hasAccessCandidates&&!scanFinished?"reference_catalog.waiting_results":source==="live"&&apps.length<total?"reference_catalog.search_incomplete":"installed_apps.empty")}</p>}
       <ul className="store-app-grid" aria-label={t("purchase_history.title")}>
-        {filtered.map(app => <li key={appKey(app)} className="store-app-card">
+        {filtered.map(app => <li key={appKey(app)} className={"store-app-card"+(isRestoreAvailable(app.id)?" restore-available":"")}>
           <div className="store-card-main">
           <AppIcon key={app.iconUrl ?? ""} app={app}/>
           <div className="installed-app-info">
             <strong>{app.name}</strong>
             {source==="live"&&<span className="catalog-owned">{t("versions.owned")}</span>}
+            {isRestoreAvailable(app.id)&&<RestoreAvailabilityBadge/>}
             {referenceById.has(app.id??"")&&<span>{t("reference_catalog.alias",{name:referenceById.get(app.id??"")?.alias})}</span>}
             {app.artist && <span>{app.artist}</span>}
             {app.version && <span>{t("version")} {app.version}</span>}
@@ -557,9 +563,9 @@ export function PurchaseHistory({ device, deviceConnection, primaryEmail, onQueu
           const app=referenceApp(row.id,row.alias,local?.bundleId??null);
           const result=probeResults[row.id];
           const latest=result?.versions.find(v=>v.latest);
-          return <li className="store-app-card" key={"reference:"+row.id}>
+          return <li className={"store-app-card"+(isRestoreAvailable(row.id)?" restore-available":"")} key={"reference:"+row.id}>
             <div className="store-card-main"><AppIcon key={app.iconUrl??""} app={app}/><div className="installed-app-info"><strong>{row.alias}</strong>
-              <span className={result?.status==="available"?"catalog-owned":""}>{t(result?.status==="available"?"reference_catalog.access_verified":result?.status==="denied"?"reference_catalog.denied":result?.status==="unknown"?"reference_catalog.unknown":"reference_catalog.pending")}</span>
+              {isRestoreAvailable(row.id)?<RestoreAvailabilityBadge/>:<span>{t(result?.status==="denied"?"reference_catalog.denied":result?.status==="unknown"?"reference_catalog.unknown":"reference_catalog.pending")}</span>}
               {result?.status==="available"&&<span>{latest?.displayVersion?"v"+latest.displayVersion+" · ":""}{t("versions.choose")}: {result.versions.length}</span>}
               {local&&<span>{t("reference_catalog.on_device")}: {local.name}</span>}
             </div></div>
@@ -572,10 +578,10 @@ export function PurchaseHistory({ device, deviceConnection, primaryEmail, onQueu
         {shownLocalCandidates.map(local=>{
           const app=referenceApp(local.storeId??"",local.name,local.bundleId);
           const result=local.storeId?probeResults[local.storeId]:undefined;
-          return <li className="store-app-card" key={"device:"+local.bundleId}>
+          return <li className={"store-app-card"+(isRestoreAvailable(local.storeId)?" restore-available":"")} key={"device:"+local.bundleId}>
             <div className="store-card-main"><AppIcon key={app.iconUrl??""} app={app}/><div className="installed-app-info"><strong>{local.name}</strong><span>{t("reference_catalog.on_device")}</span>
               {local.version&&<span>{t("version")} {local.version}</span>}
-              <span className={result?.status==="available"?"catalog-owned":""}>{t(!local.storeId?"reference_catalog.no_store_id":result?.status==="available"?"reference_catalog.access_verified":result?.status==="denied"?"reference_catalog.denied":result?.status==="unknown"?"reference_catalog.unknown":"reference_catalog.pending")}</span>
+              {isRestoreAvailable(local.storeId)?<RestoreAvailabilityBadge/>:<span>{t(!local.storeId?"reference_catalog.no_store_id":result?.status==="denied"?"reference_catalog.denied":result?.status==="unknown"?"reference_catalog.unknown":"reference_catalog.pending")}</span>}
             </div></div>
             <details className="store-card-details"><summary>{t("common.more_details")}</summary><span className="installed-app-bundle">{[local.bundleId,local.storeId?"App Store ID: "+local.storeId:null].filter(Boolean).join(" · ")}</span></details>
             {local.storeId&&<div className="store-row-actions"><button disabled={!account||source!=="live"||busy||queueActive||choosing} onClick={()=>showReference(local.storeId!,local.name,local.bundleId)}><FiLayers aria-hidden="true"/>{t("versions.choose")}</button>
@@ -587,6 +593,7 @@ export function PurchaseHistory({ device, deviceConnection, primaryEmail, onQueu
       {source==="live"&&hasMore&&<div className="catalog-controls"><button type="button" disabled={busy||queueActive} onClick={()=>refreshLive(page+1)}>{t("purchase_history.more")}</button></div>}
       {shownReferences.length>shownReferenceCount&&<div className="catalog-controls"><button onClick={()=>setReferenceLimit(n=>n+24)}>{t("reference_catalog.more")}</button></div>}
       {(shownReferences.length>0||shownLocalCandidates.length>0)&&<p className="installed-apps-note">{t("reference_catalog.notice")}{shownLocalCandidates.length>0&&" "+t("reference_catalog.device_notice")}</p>}
+      {(availableCount>0||filtered.some(app=>isRestoreAvailable(app.id)))&&source==="live"&&account&&<p className="installed-apps-note">{t("reference_catalog.restore_hint")}</p>}
       <p className="installed-apps-note">{t(source === "live" ? "purchase_history.live_notice" : "purchase_history.imported_notice")}</p>
     </>}
     {versionApp && <VersionPicker key={versionApp.id} app={versionApp} initialProbe={versionApp.id?probeResults[versionApp.id]:undefined} lookUpVersions={lookUpVersions} onProbe={result=>{if(versionApp.id)rememberProbe(versionApp.id,result);}} onMetadata={meta=>{const id=versionApp.id;if(!id)return;const cached=probeRef.current[id];if(cached?.status==="available")rememberProbe(id,{...cached,versions:cached.versions.map(row=>row.id===meta.id?meta:row)});}} device={device} close={()=>setVersionApp(null)} onDownload={async(v)=>{await enqueue(versionApp,v);setVersionApp(null);}}/>}

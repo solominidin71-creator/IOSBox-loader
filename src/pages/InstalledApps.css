@@ -179,3 +179,12 @@
 :root[data-theme="dark"] .store-session-check,:root[data-theme="dark"] .store-session-device.connected .store-device-state {color:#75d8a6;}
 @media(prefers-color-scheme:dark) {:root:not([data-theme="light"]) .store-session-check,:root:not([data-theme="light"]) .store-session-device.connected .store-device-state {color:#75d8a6;}}
 @media(max-width:900px){.purchase-history-account .store-session-card > .store-session-actions {flex:1 1 100%;}}
+
+/* Green is reserved for an account-specific, confirmed available version list. */
+.purchase-history{--restore-green:#176c43;--restore-outline:#278653;}
+:root[data-theme="dark"] .purchase-history{--restore-green:#8ae5b1;--restore-outline:#3cbd7d;}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .purchase-history{--restore-green:#8ae5b1;--restore-outline:#3cbd7d;}}
+.purchase-history .store-app-card.restore-available{border-color:var(--restore-outline);background:color-mix(in srgb,var(--restore-outline) 6%,var(--surface));box-shadow:0 0 0 1px color-mix(in srgb,var(--restore-outline) 32%,transparent),0 0 14px color-mix(in srgb,var(--restore-outline) 14%,transparent);}
+.purchase-history .installed-app-info .catalog-restore-badge{align-self:flex-start;display:inline-flex;align-items:center;gap:.35rem;max-width:100%;margin:.2rem 0;padding:.28rem .48rem;border-radius:7px;background:color-mix(in srgb,var(--restore-outline) 13%,var(--surface));color:var(--restore-green);font-size:.76rem;line-height:1.35;font-weight:650;overflow-wrap:anywhere;}
+.catalog-restore-badge svg{flex:none;width:.95rem;height:.95rem;}
+.purchase-history .catalog-scan-found.has-available{color:var(--restore-green);background:color-mix(in srgb,var(--restore-outline) 13%,var(--surface));}
