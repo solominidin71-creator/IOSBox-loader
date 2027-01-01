@@ -1,0 +1,3 @@
+# Unified App Store library
+
+Replaces the two navigation entries with a single persistent purchase library. Keeps filters, reference catalog, versions, download queue, JSON import and original recent purchase order. Removes obsolete terminal instructions and upstream releases button from the UI; licenses and dependency attribution remain. An initial Apple `apple_response` permits one fresh login retry after 2 seconds, excluding verification codes, explicit account errors and rate limits. Actual authentication still depends on Apple; validate against a real account after compilation. No passwords persisted or logged. Based on test build #25; production branch unchanged.

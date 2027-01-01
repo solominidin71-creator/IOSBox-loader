@@ -55,7 +55,7 @@
     "open_link_failed": "Unable to open link",
     "home": "Home",
     "section_applications": "Applications",
-    "purchase_history_description": "Apple ID history and IPA downloads",
+    "purchase_history_description": "Purchases, versions and IPA downloads",
     "installed_apps_description": "Apps and data on your iPhone"
   },
   "apple_id": {
@@ -345,17 +345,13 @@
     "title": "App Store library",
     "local_only": "Local import · App Store sign-in is separate from signing",
     "import": "Import history",
-    "how": "How to export your library",
-    "instructions": "Use trusted ipatool 2.6.0, sign in through its interactive terminal, then export the listed command's JSON output to a .json file. Never put passwords or confirmation codes on the command line.",
-    "pages": "Repeat for page 2, 3, etc. as needed, then import the JSON files together. Manual import is optional.",
-    "helper": "Open official ipatool releases",
     "loading": "Reading history…",
-    "import_error": "Could not import history. Select valid ipatool JSON history files (up to 20 files, 5 MB each).",
+    "import_error": "Could not import. Choose valid JSON history files (up to 20 files, 5 MB each).",
     "compare": "Compare with device",
     "missing_only": "Not installed only",
     "not_installed": "Not installed",
     "imported_notice": "These are imported records, not a verified live account session. Missing bundle IDs cannot be compared. Availability for download and restoration has not been checked.",
-    "live_subtitle": "Account library and local history",
+    "live_subtitle": "Apple ID purchases, app versions and IPA downloads",
     "account_connected": "App Store connected",
     "live_error": "The App Store helper is unavailable, interrupted or timed out. Try again after checking the connection.",
     "login_failed": "App Store sign-in failed. Check your credentials or try again later.",
@@ -392,7 +388,8 @@
     "auth_connecting": "Connecting to App Store…",
     "auth_connected": "App Store connected",
     "auth_verify": "App Store verification required",
-    "auth_required": "App Store sign-in required"
+    "auth_required": "App Store sign-in required",
+    "apple_response": "App Store did not return a usable response. Wait a moment before trying again."
   },
   "backup": {
     "title": "iPhone backups",

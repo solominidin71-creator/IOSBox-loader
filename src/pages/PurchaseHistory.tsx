@@ -46,7 +46,7 @@ function AppIcon({ app }: { app: PurchasedApp }) {
     <FiBookOpen aria-hidden="true"/>}</span>;
 }
 export type StoreAuthState = "connecting" | "connected" | "verify" | "required";
-export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthState, catalogMode=false }: { catalogMode?:boolean; device: DeviceInfo | null; primaryEmail: string | null; onQueueActive: (active: boolean) => void; onAuthState: (value: {accountKey:string;status:StoreAuthState}) => void }) {
+export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthState }: { device: DeviceInfo | null; primaryEmail: string | null; onQueueActive: (active: boolean) => void; onAuthState: (value: {accountKey:string;status:StoreAuthState}) => void }) {
   const { t } = useTranslation();
   const [apps, setApps] = useState<PurchasedApp[] | null>(null);
   const [source, setSource] = useState<"import" | "live">("import");
@@ -81,11 +81,11 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthSta
   const installed = comparison?.udid === device?.udid ? comparison?.installed : undefined;
   const genres=useMemo(()=>Array.from(new Set((apps??[]).map(app=>app.genre).filter((g):g is string=>!!g))).sort((a,b)=>a.localeCompare(b)),[apps]);
   const filtered = useMemo(() => (apps ?? []).filter(app =>
-    (!catalogMode || ((mobileApp(app) || !!referenceById.get(app.id??"")) && (!genre || app.genre===genre) && (referenceGroup==="all" || referenceById.get(app.id??"")?.group===referenceGroup))) &&
+    (!genre || app.genre===genre) && (referenceGroup==="all" || referenceById.get(app.id??"")?.group===referenceGroup) &&
     (!onlyMissing || !installed || (!!app.bundleId && !installed.has(app.bundleId))) &&
-    [app.name, app.bundleId, app.id, app.version, catalogMode?referenceById.get(app.id??"")?.alias:undefined].some(value =>
+    [app.name, app.bundleId, app.id, app.version, referenceById.get(app.id??"")?.alias].some(value =>
       value?.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())
-    )).sort((a,b)=>catalogMode?a.name.localeCompare(b.name):0), [apps, query, installed, onlyMissing, catalogMode,genre,referenceGroup]);
+    )), [apps, query, installed, onlyMissing, genre,referenceGroup]);
   const unmatched=useMemo(()=>{const loaded=new Set((apps??[]).map(app=>app.id));const term=query.trim().toLocaleLowerCase();return referenceCatalog.filter(row=>!loaded.has(row.id)&&(referenceGroup==="all"||row.group===referenceGroup)&&(row.alias.toLocaleLowerCase().includes(term)||row.id.includes(term)));},[apps,query,referenceGroup]);
 
   const fetchLive = async (target: number) => {
@@ -136,7 +136,7 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthSta
         setTwoFactor(true);
       } else if (reply.status === "error") {
         setDiagnostic(reply.errorCode ?? "login_failed");
-        setError(t("purchase_history.login_failed"));
+        setError(t(reply.errorCode==="apple_response"?"purchase_history.apple_response":"purchase_history.login_failed"));
       }
     }).catch(() => { if (active) { setDiagnostic("bridge_unavailable"); setError(t("purchase_history.live_error")); } })
       .finally(() => { if (active) setChecking(false); });
@@ -161,7 +161,7 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthSta
       setTwoFactor(false);
       if (reply.status !== "signed_in") {
         setDiagnostic(reply.errorCode ?? "login_failed");
-        setError(t("purchase_history.login_failed"));
+        setError(t(reply.errorCode==="apple_response"?"purchase_history.apple_response":"purchase_history.login_failed"));
         return;
       }
       setAccount(reply.email || t("purchase_history.account_connected"));
@@ -223,7 +223,7 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthSta
 
   const loadAll = async () => {
     if(busy||!account||!hasMore||source!=="live")return;
-    setLoadingAll(true);setBusy(true);setError("");loadAllStop.current=false;
+    setLoadingAll(true);setBusy(true);setError("");setDiagnostic("");loadAllStop.current=false;
     try{
       for(let next=page+1;next<=200&&!loadAllStop.current;next++){
         if(!await fetchLive(next))break;
@@ -288,8 +288,8 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthSta
   return <section className="installed-apps purchase-history">
     <header className="installed-apps-header">
       <div>
-        <h2>{t(catalogMode?"versions.catalog":"purchase_history.title")}</h2>
-        <p>{t(catalogMode?"versions.catalog_description":"purchase_history.live_subtitle")}</p>
+        <h2>{t("purchase_history.title")}</h2>
+        <p>{t("purchase_history.live_subtitle")}</p>
       </div>
       <button disabled={busy || checking || queueActive || choosing} onClick={load}><FiUpload aria-hidden="true"/> {t("purchase_history.import")}</button>
     </header>
@@ -333,17 +333,6 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthSta
       <button onClick={() => {void openUrl(storeUrl(installChoice)).catch(() => setError(t("app.open_link_failed")));}}>{t("purchase_history.open_store")}</button>
       <button onClick={() => {void navigator.clipboard.writeText(storeUrl(installChoice)).catch(() => setError(t("purchase_history.download_error")));}}>{t("purchase_history.copy_store_link")}</button>
     </section>}
-    <details className="purchase-history-help">
-      <summary>{t("purchase_history.how")}</summary>
-      <p>{t("purchase_history.instructions")}</p>
-      <code>ipatool auth login</code>
-      <code>ipatool list-purchases --platform iphone --max-results 100 --page 1 --format json &gt; history-1.json</code>
-      <p>{t("purchase_history.pages")}</p>
-      <button onClick={async () => {
-        try { await openUrl("https://github.com/majd/ipatool/releases/tag/v2.6.0"); }
-        catch { setError(t("app.open_link_failed")); }
-      }}>{t("purchase_history.helper")}</button>
-    </details>
     {busy && <p role="status">{t("purchase_history.loading")}</p>}
     {error && <div className="purchase-history-diagnostic" role="alert"><p>{error}</p>{diagnostic && <><p>{t("purchase_history.diagnostic_label")}: <code>{diagnostic}</code></p><button type="button" onClick={() => navigator.clipboard.writeText(diagnostic).catch(() => {})}>{t("common.copy_to_clipboard")}</button></>}</div>}
     {apps !== null && <>
@@ -355,18 +344,18 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthSta
         <button disabled={!device || busy || queueActive} onClick={compare}><FiRefreshCw aria-hidden="true"/> {t("purchase_history.compare")}</button>
         {installed && <label className="installed-apps-filter"><input type="checkbox" checked={onlyMissing} onChange={e => setOnlyMissing(e.target.checked)}/>{t("purchase_history.missing_only")}</label>}
       </div>
-      {catalogMode && <div className="catalog-controls"><label>{t("versions.category")} <select value={genre} onChange={e=>setGenre(e.target.value)}><option value="">{t("versions.all_categories")}</option>{genres.map(g=><option key={g}>{g}</option>)}</select></label><label>{t("reference_catalog.group")} <select value={referenceGroup} onChange={e=>{setReferenceGroup(e.target.value);setReferenceLimit(24);}}>{["all","sber","vtb","rzd","tbank","alfa","other"].map(g=><option key={g} value={g}>{t("reference_catalog."+g)}</option>)}</select></label>{source==="live"&&hasMore&&<button disabled={busy||queueActive} onClick={()=>void loadAll()}>{t("versions.load_all")}</button>}{loadingAll&&<button onClick={()=>{loadAllStop.current=true;}}>{t("common.cancel")}</button>}</div>}
+      {<div className="catalog-controls"><label>{t("versions.category")} <select value={genre} onChange={e=>setGenre(e.target.value)}><option value="">{t("versions.all_categories")}</option>{genres.map(g=><option key={g}>{g}</option>)}</select></label><label>{t("reference_catalog.group")} <select value={referenceGroup} onChange={e=>{setReferenceGroup(e.target.value);setReferenceLimit(24);}}>{["all","sber","vtb","rzd","tbank","alfa","other"].map(g=><option key={g} value={g}>{t("reference_catalog."+g)}</option>)}</select></label>{source==="live"&&hasMore&&<button disabled={busy||queueActive} onClick={()=>void loadAll()}>{t("versions.load_all")}</button>}{loadingAll&&<button onClick={()=>{loadAllStop.current=true;}}>{t("common.cancel")}</button>}</div>}
       <p role="status" className="installed-apps-summary">{t("installed_apps.count", { shown: filtered.length, total: apps.length })}
         {source === "live" && " · " + t("purchase_history.live_total", { loaded: apps.length, total })}
       </p>
       {filtered.length === 0 && <p>{t("installed_apps.empty")}</p>}
-      <ul className="store-app-grid" aria-label={t(catalogMode?"versions.catalog":"purchase_history.title")}>
+      <ul className="store-app-grid" aria-label={t("purchase_history.title")}>
         {filtered.map(app => <li key={appKey(app)} className="store-app-card">
           <div className="store-card-main">
           <AppIcon key={app.iconUrl ?? ""} app={app}/>
           <div className="installed-app-info">
             <strong>{app.name}</strong>
-            {catalogMode&&referenceById.has(app.id??"")&&<span>{t("reference_catalog.alias",{name:referenceById.get(app.id??"")?.alias})}</span>}
+            {referenceById.has(app.id??"")&&<span>{t("reference_catalog.alias",{name:referenceById.get(app.id??"")?.alias})}</span>}
             {app.artist && <span>{app.artist}</span>}
             {app.version && <span>{t("version")} {app.version}</span>}
           </div></div>
@@ -383,8 +372,8 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthSta
             </div>}
         </li>)}
       </ul>
-      {source === "live" && hasMore && <div className="catalog-controls"><button type="button" disabled={busy || queueActive} onClick={() => refreshLive(page + 1)}>{t("purchase_history.more")}</button><button type="button" disabled={busy||queueActive} onClick={()=>void loadAll()}>{t("versions.load_all")}</button>{loadingAll&&<button onClick={()=>{loadAllStop.current=true;}}>{t("common.cancel")}</button>}</div>}
-      {catalogMode&&unmatched.length>0&&<details className="purchase-history-help"><summary>{t("reference_catalog.title")} · {unmatched.length}</summary><p>{t("reference_catalog.notice")}</p><ul className="store-app-grid">{unmatched.slice(0,referenceLimit).map(row=><li className="store-app-card" key={row.id}><strong>{row.alias}</strong><span>App Store ID: {row.id}</span></li>)}</ul>{unmatched.length>referenceLimit&&<button onClick={()=>setReferenceLimit(n=>n+24)}>{t("reference_catalog.more")}</button>}</details>}
+      {source === "live" && hasMore && <div className="catalog-controls"><button type="button" disabled={busy || queueActive} onClick={() => refreshLive(page + 1)}>{t("purchase_history.more")}</button></div>}
+      {unmatched.length>0&&<details className="purchase-history-help"><summary>{t("reference_catalog.title")} · {unmatched.length}</summary><p>{t("reference_catalog.notice")}</p><ul className="store-app-grid">{unmatched.slice(0,referenceLimit).map(row=><li className="store-app-card" key={row.id}><strong>{row.alias}</strong><span>App Store ID: {row.id}</span></li>)}</ul>{unmatched.length>referenceLimit&&<button onClick={()=>setReferenceLimit(n=>n+24)}>{t("reference_catalog.more")}</button>}</details>}
       <p className="installed-apps-note">{t(source === "live" ? "purchase_history.live_notice" : "purchase_history.imported_notice")}</p>
     </>}
     {versionApp && <VersionPicker key={versionApp.id} app={versionApp} device={device} close={()=>setVersionApp(null)} onDownload={async(v)=>{await enqueue(versionApp,v);setVersionApp(null);}}/>}

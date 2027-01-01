@@ -61,3 +61,15 @@ func TestDownloadMustUseLoadedEntitlement(t *testing.T) {
     reply := s.handle(request{Action:"download",ID:"123",Path:"not-used.ipa"})
     if reply.ErrorCode != "not_in_library" { t.Fatal("unexpected authorization result") }
 }
+
+func TestRetryInitialLogin(t *testing.T) {
+    transient := errors.New("no usable authentication response")
+    if !retryInitialLogin(request{Action:"login"}, transient) { t.Fatal("missing bounded retry for initial response") }
+    for _, action := range []string{"verify","status"} {
+        if retryInitialLogin(request{Action:action}, transient) { t.Fatal("unexpected retry for action "+action) }
+    }
+    for _, err := range []error{nil, appstore.ErrAuthCodeRequired, errors.New("account is disabled"), errors.New("rate limited authentication"), errors.New("invalid password"), &storehttp.UnexpectedResponseError{StatusCode:429}} {
+        if retryInitialLogin(request{Action:"login"}, err) { t.Fatal("unexpected retry for error") }
+    }
+    if retryInitialLogin(request{Action:"login", Code:"123456"}, transient) { t.Fatal("verification code must not be retried") }
+}

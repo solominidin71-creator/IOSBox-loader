@@ -150,6 +150,12 @@ func (s *session) handle(req request) (out response) {
             return response{Status:"error", ErrorCode:"invalid_input"}
         }
         result, err := s.store.Login(appstore.LoginInput{Email:req.Email, Password:req.Password, AuthCode:req.Code})
+        // One bounded retry for an unusable initial response, never for 2FA or rate limits.
+        if retryInitialLogin(req, err) {
+            time.Sleep(2*time.Second)
+            s.reset()
+            result, err = s.store.Login(appstore.LoginInput{Email:req.Email, Password:req.Password})
+        }
         if errors.Is(err, appstore.ErrAuthCodeRequired) {
             s.pendingEmail, s.pendingPassword = req.Email, req.Password
             return response{Status:"two_factor", Email:req.Email}
@@ -194,6 +200,10 @@ func (s *session) handle(req request) (out response) {
     default:
         return response{Status:"error", ErrorCode:"invalid_input"}
     }
+}
+func retryInitialLogin(req request, err error) bool {
+    return req.Action == "login" && req.Code == "" && err != nil &&
+        !errors.Is(err, appstore.ErrAuthCodeRequired) && diagnostic(err, "login_failed") == "apple_response"
 }
 // Expose only fixed categories and numeric HTTP status; never raw upstream errors.
 func diagnostic(err error, fallback string) string {
