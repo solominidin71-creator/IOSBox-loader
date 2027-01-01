@@ -444,7 +444,7 @@ function App() {
           </section>
           </div>
           {(!!loggedInAs || activePage === "purchase-history" || libraryMountedFor === accountKey) && <div className="library-page" inert={updateActive} hidden={activePage !== "purchase-history"}>
-            <PurchaseHistory key={accountKey} device={selectedDevice} primaryEmail={loggedInAs} onQueueActive={setPurchaseQueueActive} onAuthState={setStoreAuth}/>
+            <PurchaseHistory visible={activePage==="purchase-history"} key={accountKey} device={selectedDevice} primaryEmail={loggedInAs} onQueueActive={setPurchaseQueueActive} onAuthState={setStoreAuth}/>
           </div>}
           {activePage === "installed-apps" && <div className="library-page" inert={updateActive}>
             {selectedDevice ? <InstalledApps key={selectedDevice.udid} device={selectedDevice} onBackupActive={setBackupActive}/> : <div className="panel"><p>{t("app.must_select_device")}</p><button onClick={() => setActivePage("home")}>{t("app.home")}</button></div>}

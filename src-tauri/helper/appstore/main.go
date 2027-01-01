@@ -106,6 +106,9 @@ type session struct {
     pendingEmail string
     pendingPassword string
     lastError string
+    snapshot []appstore.App
+    snapshotTotal int
+    snapshotReady bool
     owned map[int64]appstore.App
     versions map[int64]map[string]versionInfo
 }
@@ -113,6 +116,7 @@ func (s *session) reset() {
     if s.keys != nil { s.keys.reset() }
     s.pendingEmail, s.pendingPassword = "", ""
     s.lastError = ""
+    s.snapshot, s.snapshotTotal, s.snapshotReady = nil, 0, false
     s.owned = make(map[int64]appstore.App)
     s.versions = make(map[int64]map[string]versionInfo)
     s.keys = &memoryKeys{items: make(map[string][]byte)}
@@ -173,23 +177,31 @@ func (s *session) handle(req request) (out response) {
         if req.Page < 1 || req.Page > 200 { return response{Status:"error", ErrorCode:"invalid_input"} }
         account, err := s.store.AccountInfo()
         if err != nil { return response{Status:"signed_out"} }
-        result, err := s.store.OwnedApps(appstore.OwnedAppsInput{Account:account.Account, Page:req.Page, Limit:100})
-        if err != nil { return response{Status:"error", ErrorCode:diagnostic(err,"history_failed")} }
+        if req.Page == 1 || !s.snapshotReady {
+            // The pinned implementation retrieves and sorts the entire library before slicing.
+            // Fetch once, then serve local pages. The CI patch raises only the local slice limit.
+            result, err := s.store.OwnedApps(appstore.OwnedAppsInput{Account:account.Account, Page:1, Limit:historySnapshotLimit})
+            if err != nil { return response{Status:"error", ErrorCode:diagnostic(err,"history_failed")} }
+            s.snapshot, s.snapshotTotal, s.snapshotReady = result.Results, result.TotalCount, true
+            s.owned = make(map[int64]appstore.App)
+            s.versions = make(map[int64]map[string]versionInfo)
+        }
+        pageApps := historyPage(s.snapshot,req.Page)
         country := storeCountry(account.Account.StoreFront)
-        icons := fetchCatalog(result.Results, country)
-        rows := make([]appRow, 0, len(result.Results))
-        for _, app := range result.Results {
-            if app.ID <= 0 || strings.TrimSpace(app.Name) == "" { continue }
+        icons := fetchCatalog(pageApps, country)
+        rows := make([]appRow, 0, len(pageApps))
+        for _, app := range pageApps {
+            if app.ID <= 0 { continue }
             s.owned[app.ID] = app
             meta := icons[app.ID]
-            row := appRow{ID:strconv.FormatInt(app.ID,10), BundleID:app.BundleID, Name:app.Name, Version:app.Version, IconURL:meta.Artwork, Artist:meta.Artist, Genre:meta.Genre}
+            row := appRow{ID:strconv.FormatInt(app.ID,10), BundleID:app.BundleID, Name:displayOwnedName(app), Version:app.Version, IconURL:meta.Artwork, Artist:meta.Artist, Genre:meta.Genre}
             if !app.PurchaseDate.IsZero() { row.PurchaseDate = app.PurchaseDate.Format("2006-01-02") }
             var platforms []string
             for _, platform := range app.Platforms { platforms = append(platforms,string(platform)) }
             row.Kind = strings.Join(platforms,", ")
             rows = append(rows,row)
         }
-        return response{Status:"ok", Apps:rows, Page:result.Page, Total:result.TotalCount, Count:result.Count, Country:country}
+        return response{Status:"ok", Apps:rows, Page:req.Page, Total:s.snapshotTotal, Count:len(pageApps), Country:country}
     case "versions", "version_metadata":
         return s.getVersions(req)
     case "download":
@@ -200,6 +212,19 @@ func (s *session) handle(req request) (out response) {
     default:
         return response{Status:"error", ErrorCode:"invalid_input"}
     }
+}
+const historySnapshotLimit = 20000
+func historyPage(apps []appstore.App,page int) []appstore.App {
+    if page<1 || page>200 { return nil }
+    start:=(page-1)*100
+    if start>=len(apps) { return nil }
+    end:=start+100
+    if end>len(apps) { end=len(apps) }
+    return apps[start:end]
+}
+func displayOwnedName(app appstore.App) string {
+    if strings.TrimSpace(app.Name)!="" { return app.Name }
+    return "App Store ID: "+strconv.FormatInt(app.ID,10)
 }
 func retryInitialLogin(req request, err error) bool {
     return req.Action == "login" && req.Code == "" && err != nil &&

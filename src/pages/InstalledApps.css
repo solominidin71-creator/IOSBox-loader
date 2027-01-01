@@ -110,3 +110,10 @@
 .version-install-actions button {display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;}
 
 .document-copy-list{display:grid;gap:8px;max-height:300px;overflow:auto;}.document-copy-list .purchase-history-account-row{padding:9px;border-radius:8px;border:1px solid var(--border);flex-wrap:wrap;}.document-copy-list .purchase-history-account-row button{display:flex;align-items:center;gap:6px;}
+
+/* Fast collection filters, using iOSBox theme tokens. */
+.catalog-quick-filters{display:flex;flex-wrap:wrap;gap:6px;margin:.65rem 0;align-items:center;}
+.catalog-quick-filters button{min-height:34px;padding:.4rem .75rem;border-radius:8px;font-size:.81rem;white-space:nowrap;}
+.catalog-quick-filters button.selected{border-color:var(--blue);background:color-mix(in srgb,var(--blue) 16%,var(--surface));color:var(--blue);font-weight:600;}
+.catalog-history-progress{display:grid;gap:5px;margin:.4rem 0;}.catalog-history-progress p{margin:0;color:var(--muted);font-size:.8rem;}.catalog-history-progress progress{width:100%;height:7px;accent-color:var(--blue);}
+.catalog-owned{color:var(--blue);font-size:.75rem;}

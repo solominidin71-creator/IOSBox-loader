@@ -52,6 +52,14 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force .ipatool-src/iosboxbridge, .iosbox-helper | Out-Null
           Copy-Item src-tauri/helper/appstore/*.go .ipatool-src/iosboxbridge/
+          # Pinned ipatool fetches the complete history before slicing it locally.
+          # Raise that local cap only; no change to Apple requests or authentication.
+          $historySource = ".ipatool-src/pkg/appstore/appstore_owned_apps.go"
+          $source = Get-Content -Raw $historySource
+          $pattern = '(?m)^([ \t]*MaxOwnedAppsLimit[ \t]*=[ \t]*)100[ \t]*\r?$'
+          if ([regex]::Matches($source, $pattern).Count -ne 1) { throw "Pinned purchase history limit changed" }
+          $source = [regex]::Replace($source, $pattern, '${1}20000')
+          [System.IO.File]::WriteAllText((Resolve-Path $historySource).Path, $source)
           Copy-Item .ipatool-src/LICENSE .iosbox-helper/LICENSE-ipatool
           $out = Join-Path (Get-Location) '.iosbox-helper/iosbox-appstore.exe'
           Push-Location .ipatool-src

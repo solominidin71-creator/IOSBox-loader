@@ -73,3 +73,17 @@ func TestRetryInitialLogin(t *testing.T) {
     }
     if retryInitialLogin(request{Action:"login", Code:"123456"}, transient) { t.Fatal("verification code must not be retried") }
 }
+
+func TestHistorySnapshotPage(t *testing.T) {
+    if appstore.MaxOwnedAppsLimit < historySnapshotLimit { t.Fatal("pinned local snapshot limit patch missing") }
+    apps:=make([]appstore.App,1258)
+    for i:=range apps { apps[i].ID=int64(i+1) }
+    for page:=1;page<=13;page++ {
+        rows:=historyPage(apps,page)
+        want:=100
+        if page==13 { want=58 }
+        if len(rows)!=want || rows[0].ID!=int64((page-1)*100+1) { t.Fatalf("bad page %d",page) }
+    }
+    if len(historyPage(apps,14))!=0 || len(historyPage(apps,0))!=0 { t.Fatal("invalid out of range page") }
+    if displayOwnedName(appstore.App{ID:123})!="App Store ID: 123" { t.Fatal("missing name must retain owned app ID") }
+}

@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import type { DeviceInfo } from "../Device";
 import "./InstalledApps.css";
 import { Modal } from "../components/Modal";
-import { referenceCatalog, referenceById } from "../data/referenceCatalog";
+import { referenceCatalog, referenceById, referenceGroups, collectionFor } from "../data/referenceCatalog";
 
 type PurchasedApp = {
   id: string | null;
@@ -46,7 +46,7 @@ function AppIcon({ app }: { app: PurchasedApp }) {
     <FiBookOpen aria-hidden="true"/>}</span>;
 }
 export type StoreAuthState = "connecting" | "connected" | "verify" | "required";
-export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthState }: { device: DeviceInfo | null; primaryEmail: string | null; onQueueActive: (active: boolean) => void; onAuthState: (value: {accountKey:string;status:StoreAuthState}) => void }) {
+export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthState, visible }: { visible:boolean; device: DeviceInfo | null; primaryEmail: string | null; onQueueActive: (active: boolean) => void; onAuthState: (value: {accountKey:string;status:StoreAuthState}) => void }) {
   const { t } = useTranslation();
   const [apps, setApps] = useState<PurchasedApp[] | null>(null);
   const [source, setSource] = useState<"import" | "live">("import");
@@ -59,6 +59,7 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthSta
   const [referenceGroup,setReferenceGroup]=useState("all");
   const [referenceLimit,setReferenceLimit]=useState(24);
   const loadAllStop=useRef(false);
+  const autoLoaded=useRef(false);
   const [loadingAll,setLoadingAll]=useState(false);
   const [installChoice, setInstallChoice] = useState<PurchasedApp | null>(null);
   const running = useRef(false);
@@ -80,13 +81,14 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthSta
   const [onlyMissing, setOnlyMissing] = useState(false);
   const installed = comparison?.udid === device?.udid ? comparison?.installed : undefined;
   const genres=useMemo(()=>Array.from(new Set((apps??[]).map(app=>app.genre).filter((g):g is string=>!!g))).sort((a,b)=>a.localeCompare(b)),[apps]);
+  const searchTerm = useMemo(() => {const term=query.trim(); const urlId=term.match(/^https?:\/\/apps\.apple\.com\/[^\s]*\/id(\d+)(?:[?#/]|$)/i);return (urlId?.[1]??term).toLocaleLowerCase();},[query]);
   const filtered = useMemo(() => (apps ?? []).filter(app =>
-    (!genre || app.genre===genre) && (referenceGroup==="all" || referenceById.get(app.id??"")?.group===referenceGroup) &&
+    (!genre || app.genre===genre) && (referenceGroup==="all" || collectionFor(app.id,app.name)===referenceGroup) &&
     (!onlyMissing || !installed || (!!app.bundleId && !installed.has(app.bundleId))) &&
-    [app.name, app.bundleId, app.id, app.version, referenceById.get(app.id??"")?.alias].some(value =>
-      value?.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())
-    )), [apps, query, installed, onlyMissing, genre,referenceGroup]);
-  const unmatched=useMemo(()=>{const loaded=new Set((apps??[]).map(app=>app.id));const term=query.trim().toLocaleLowerCase();return referenceCatalog.filter(row=>!loaded.has(row.id)&&(referenceGroup==="all"||row.group===referenceGroup)&&(row.alias.toLocaleLowerCase().includes(term)||row.id.includes(term)));},[apps,query,referenceGroup]);
+    [app.name, app.artist, app.bundleId, app.id, app.version, referenceById.get(app.id??"")?.alias].some(value =>
+      value?.toLocaleLowerCase().includes(searchTerm)
+    )), [apps, searchTerm, installed, onlyMissing, genre,referenceGroup]);
+  const unmatched=useMemo(()=>{const loaded=new Set((apps??[]).map(app=>app.id));const term=searchTerm;return referenceCatalog.filter(row=>!loaded.has(row.id)&&(referenceGroup==="all"||row.group===referenceGroup)&&(row.alias.toLocaleLowerCase().includes(term)||row.id.includes(term)));},[apps,searchTerm,referenceGroup]);
 
   const fetchLive = async (target: number) => {
     const reply = await invoke<StoreReply>("appstore_list", { page: target });
@@ -111,6 +113,7 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthSta
       return Array.from(result.values());
     });
     if (target === 1) {
+      autoLoaded.current=false;
       setOnlyMissing(false);
       setComparison(null);
     }
@@ -231,6 +234,11 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthSta
     }catch{setError(t("purchase_history.history_failed"));}
     finally{setLoadingAll(false);setBusy(false);}
   };
+  useEffect(()=>{
+    if(!visible||!account||source!=="live"||!hasMore||checking||busy||queueActive||choosing||versionApp||autoLoaded.current)return;
+    autoLoaded.current=true;
+    void loadAll();
+  },[visible,account,source,hasMore,checking,busy,queueActive,choosing,versionApp]);
   const logout = async () => {
     setBusy(true);
     setError("");
@@ -339,22 +347,27 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthSta
       <div className="installed-apps-toolbar">
         <label className="installed-apps-search"><FiSearch aria-hidden="true"/>
           <input type="search" value={query} onChange={e => setQuery(e.target.value)}
-            aria-label={t("installed_apps.search")} placeholder={t("installed_apps.search")} />
+            aria-label={t("reference_catalog.search")} placeholder={t("reference_catalog.search")} />
         </label>
         <button disabled={!device || busy || queueActive} onClick={compare}><FiRefreshCw aria-hidden="true"/> {t("purchase_history.compare")}</button>
         {installed && <label className="installed-apps-filter"><input type="checkbox" checked={onlyMissing} onChange={e => setOnlyMissing(e.target.checked)}/>{t("purchase_history.missing_only")}</label>}
       </div>
-      {<div className="catalog-controls"><label>{t("versions.category")} <select value={genre} onChange={e=>setGenre(e.target.value)}><option value="">{t("versions.all_categories")}</option>{genres.map(g=><option key={g}>{g}</option>)}</select></label><label>{t("reference_catalog.group")} <select value={referenceGroup} onChange={e=>{setReferenceGroup(e.target.value);setReferenceLimit(24);}}>{["all","sber","vtb","rzd","tbank","alfa","other"].map(g=><option key={g} value={g}>{t("reference_catalog."+g)}</option>)}</select></label>{source==="live"&&hasMore&&<button disabled={busy||queueActive} onClick={()=>void loadAll()}>{t("versions.load_all")}</button>}{loadingAll&&<button onClick={()=>{loadAllStop.current=true;}}>{t("common.cancel")}</button>}</div>}
+      <div className="catalog-quick-filters" role="group" aria-label={t("reference_catalog.group")}>
+        {referenceGroups.map(g=><button type="button" className={referenceGroup===g?"selected":""} aria-pressed={referenceGroup===g} key={g} onClick={()=>{setReferenceGroup(g);setGenre("");setReferenceLimit(24);}}>{t("reference_catalog."+g)}</button>)}
+      </div>
+      <div className="catalog-controls"><label>{t("versions.category")} <select value={genre} onChange={e=>setGenre(e.target.value)}><option value="">{t("versions.all_categories")}</option>{genres.map(g=><option key={g}>{g}</option>)}</select></label>{source==="live"&&hasMore&&!loadingAll&&<button disabled={busy||queueActive} onClick={()=>{autoLoaded.current=true;void loadAll();}}>{t("versions.load_all")}</button>}{loadingAll&&<button onClick={()=>{loadAllStop.current=true;}}>{t("common.cancel")}</button>}</div>
       <p role="status" className="installed-apps-summary">{t("installed_apps.count", { shown: filtered.length, total: apps.length })}
         {source === "live" && " · " + t("purchase_history.live_total", { loaded: apps.length, total })}
       </p>
-      {filtered.length === 0 && <p>{t("installed_apps.empty")}</p>}
+      {source==="live"&&apps.length<total&&<div className="catalog-history-progress" role="status"><p>{t(loadingAll?"reference_catalog.loading_all":"reference_catalog.partial",{loaded:apps.length,total})}</p><progress max={Math.max(total,1)} value={Math.min(apps.length,total)}/></div>}
+      {filtered.length === 0 && <p>{t(source==="live"&&apps.length<total?"reference_catalog.search_incomplete":"installed_apps.empty")}</p>}
       <ul className="store-app-grid" aria-label={t("purchase_history.title")}>
         {filtered.map(app => <li key={appKey(app)} className="store-app-card">
           <div className="store-card-main">
           <AppIcon key={app.iconUrl ?? ""} app={app}/>
           <div className="installed-app-info">
             <strong>{app.name}</strong>
+            {source==="live"&&referenceById.has(app.id??"")&&<span className="catalog-owned">{t("versions.owned")}</span>}
             {referenceById.has(app.id??"")&&<span>{t("reference_catalog.alias",{name:referenceById.get(app.id??"")?.alias})}</span>}
             {app.artist && <span>{app.artist}</span>}
             {app.version && <span>{t("version")} {app.version}</span>}
@@ -373,7 +386,7 @@ export function PurchaseHistory({ device, primaryEmail, onQueueActive, onAuthSta
         </li>)}
       </ul>
       {source === "live" && hasMore && <div className="catalog-controls"><button type="button" disabled={busy || queueActive} onClick={() => refreshLive(page + 1)}>{t("purchase_history.more")}</button></div>}
-      {unmatched.length>0&&<details className="purchase-history-help"><summary>{t("reference_catalog.title")} · {unmatched.length}</summary><p>{t("reference_catalog.notice")}</p><ul className="store-app-grid">{unmatched.slice(0,referenceLimit).map(row=><li className="store-app-card" key={row.id}><strong>{row.alias}</strong><span>App Store ID: {row.id}</span></li>)}</ul>{unmatched.length>referenceLimit&&<button onClick={()=>setReferenceLimit(n=>n+24)}>{t("reference_catalog.more")}</button>}</details>}
+      {unmatched.length>0&&<details className="purchase-history-help" open={referenceGroup!=="all"||!!searchTerm}><summary>{t("reference_catalog.title")} · {unmatched.length}</summary><p>{t("reference_catalog.notice")}</p><ul className="store-app-grid">{unmatched.slice(0,referenceLimit).map(row=><li className="store-app-card" key={row.id}><strong>{row.alias}</strong><span>App Store ID: {row.id}</span></li>)}</ul>{unmatched.length>referenceLimit&&<button onClick={()=>setReferenceLimit(n=>n+24)}>{t("reference_catalog.more")}</button>}</details>}
       <p className="installed-apps-note">{t(source === "live" ? "purchase_history.live_notice" : "purchase_history.imported_notice")}</p>
     </>}
     {versionApp && <VersionPicker key={versionApp.id} app={versionApp} device={device} close={()=>setVersionApp(null)} onDownload={async(v)=>{await enqueue(versionApp,v);setVersionApp(null);}}/>}

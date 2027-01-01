@@ -1,6 +1,7 @@
 // Reference aliases from kda2495/IPA_Downloader Files/AppsList.txt (MIT).
 // Not a trusted publisher list or proof of ownership. See docs/third-party/IPA_Downloader-LICENSE.txt.
 export type ReferenceApp = {id:string;alias:string;group:string};
+export const referenceGroups = ["all","sber","tbank","alfa","vtb","gazprom","novikom","sovcom","zenit","mkb","psb","rshb","rocket","rzd","mts","vk","max","domru","lenta","yumoney","rutube","avito","happ","appbank","other"];
 export const referenceCatalog: ReferenceApp[] = [
   {
     "id": "492224193",
@@ -740,12 +741,12 @@ export const referenceCatalog: ReferenceApp[] = [
   {
     "id": "6760329045",
     "alias": "AppBank (MoodPetal)",
-    "group": "other"
+    "group": "appbank"
   },
   {
     "id": "6762059195",
     "alias": "AppBank (Document List)",
-    "group": "other"
+    "group": "appbank"
   },
   {
     "id": "1588794674",
@@ -1030,27 +1031,27 @@ export const referenceCatalog: ReferenceApp[] = [
   {
     "id": "6504287215",
     "alias": "Happ-Proxy Utility",
-    "group": "other"
+    "group": "happ"
   },
   {
     "id": "6746188973",
     "alias": "Happ-Proxy Utility Plus",
-    "group": "other"
+    "group": "happ"
   },
   {
     "id": "6783623643",
     "alias": "Happ-Proxy Utility+",
-    "group": "other"
+    "group": "happ"
   },
   {
     "id": "6788279553",
     "alias": "Happ-Proxy Utility Plus",
-    "group": "other"
+    "group": "happ"
   },
   {
     "id": "6799917773",
     "alias": "Happ Lite",
-    "group": "other"
+    "group": "happ"
   },
   {
     "id": "1477603193",
@@ -1510,27 +1511,27 @@ export const referenceCatalog: ReferenceApp[] = [
   {
     "id": "966511294",
     "alias": "Rutube",
-    "group": "other"
+    "group": "rutube"
   },
   {
     "id": "6760892177",
     "alias": "Rutube (Starship Battle: Commander)",
-    "group": "other"
+    "group": "rutube"
   },
   {
     "id": "6766530710",
     "alias": "Rutube (SlicingDices)",
-    "group": "other"
+    "group": "rutube"
   },
   {
     "id": "904606459",
     "alias": "Rutube Kids",
-    "group": "other"
+    "group": "rutube"
   },
   {
     "id": "6801144026",
     "alias": "Rutube Studio (RStudio)",
-    "group": "other"
+    "group": "rutube"
   },
   {
     "id": "552920434",
@@ -1855,22 +1856,22 @@ export const referenceCatalog: ReferenceApp[] = [
   {
     "id": "417281773",
     "alias": "Авито",
-    "group": "other"
+    "group": "avito"
   },
   {
     "id": "1467701468",
     "alias": "Авито (Аукцион Au.ru)",
-    "group": "other"
+    "group": "avito"
   },
   {
     "id": "6786287240",
     "alias": "Авито (Anero)",
-    "group": "other"
+    "group": "avito"
   },
   {
     "id": "6769063290",
     "alias": "Авито (PatrolKit)",
-    "group": "other"
+    "group": "avito"
   },
   {
     "id": "1269267649",
@@ -1970,27 +1971,27 @@ export const referenceCatalog: ReferenceApp[] = [
   {
     "id": "6499341355",
     "alias": "Банк Зенит (YourMoney-Wallet)",
-    "group": "other"
+    "group": "zenit"
   },
   {
     "id": "6751586970",
     "alias": "Банк Зенит (MyCompanion)",
-    "group": "other"
+    "group": "zenit"
   },
   {
     "id": "6756575673",
     "alias": "Банк Зенит (DriveFlow)",
-    "group": "other"
+    "group": "zenit"
   },
   {
     "id": "6759723138",
     "alias": "Банк Зенит (TimeToTravel)",
-    "group": "other"
+    "group": "zenit"
   },
   {
     "id": "6774559056",
     "alias": "Банк Зенит (MySaveSpot)",
-    "group": "other"
+    "group": "zenit"
   },
   {
     "id": "1083085558",
@@ -2120,67 +2121,67 @@ export const referenceCatalog: ReferenceApp[] = [
   {
     "id": "564177498",
     "alias": "ВКонтакте (Оригинал)",
-    "group": "other"
+    "group": "vk"
   },
   {
     "id": "6801574428",
     "alias": "ВКонтакте (Во дворе)",
-    "group": "other"
+    "group": "vk"
   },
   {
     "id": "6812868768",
     "alias": "ВКонтакте (Вкусняшка)",
-    "group": "other"
+    "group": "vk"
   },
   {
     "id": "1219369741",
     "alias": "ВК Админ",
-    "group": "other"
+    "group": "vk"
   },
   {
     "id": "6447614666",
     "alias": "ВК Видео (Оригинал)",
-    "group": "other"
+    "group": "vk"
   },
   {
     "id": "6836822446",
     "alias": "ВК Видео (WatchFlow)",
-    "group": "other"
+    "group": "vk"
   },
   {
     "id": "6444361252",
     "alias": "ВК Видео Live",
-    "group": "other"
+    "group": "vk"
   },
   {
     "id": "6449036810",
     "alias": "ВК Знакомства",
-    "group": "other"
+    "group": "vk"
   },
   {
     "id": "1441659687",
     "alias": "ВК Мессенджер",
-    "group": "other"
+    "group": "vk"
   },
   {
     "id": "1054372220",
     "alias": "ВК Музыка (Оригинал)",
-    "group": "other"
+    "group": "vk"
   },
   {
     "id": "6805045741",
     "alias": "ВК Музыка (Аудиотропа)",
-    "group": "other"
+    "group": "vk"
   },
   {
     "id": "1563419339",
     "alias": "ВК Почта",
-    "group": "other"
+    "group": "vk"
   },
   {
     "id": "1459096573",
     "alias": "ВК Workspace",
-    "group": "other"
+    "group": "vk"
   },
   {
     "id": "896111038",
@@ -2210,72 +2211,72 @@ export const referenceCatalog: ReferenceApp[] = [
   {
     "id": "6482298042",
     "alias": "Газпромбанк (Спутник по вопросам)",
-    "group": "other"
+    "group": "gazprom"
   },
   {
     "id": "6648796739",
     "alias": "Газпромбанк (В балансе)",
-    "group": "other"
+    "group": "gazprom"
   },
   {
     "id": "6738935433",
     "alias": "Газпромбанк (YourShopper)",
-    "group": "other"
+    "group": "gazprom"
   },
   {
     "id": "6742747677",
     "alias": "Газпромбанк (Sphere Browser)",
-    "group": "other"
+    "group": "gazprom"
   },
   {
     "id": "6746754412",
     "alias": "Газпромбанк (До вершины)",
-    "group": "other"
+    "group": "gazprom"
   },
   {
     "id": "6739004924",
     "alias": "Газпромбанк (CashHunter)",
-    "group": "other"
+    "group": "gazprom"
   },
   {
     "id": "6756115455",
     "alias": "Газпромбанк (GiftMate)",
-    "group": "other"
+    "group": "gazprom"
   },
   {
     "id": "6755891115",
     "alias": "Газпромбанк (Цифровой сейф)",
-    "group": "other"
+    "group": "gazprom"
   },
   {
     "id": "6756964185",
     "alias": "Газпромбанк (ReadLoop)",
-    "group": "other"
+    "group": "gazprom"
   },
   {
     "id": "6447520567",
     "alias": "Газпромбанк Инвестиции (Investum)",
-    "group": "other"
+    "group": "gazprom"
   },
   {
     "id": "6451416876",
     "alias": "Газпромбанк Инвестиции (Profitum)",
-    "group": "other"
+    "group": "gazprom"
   },
   {
     "id": "6759081770",
     "alias": "Газпромбанк Инвестиции (AirsoftNavTeam)",
-    "group": "other"
+    "group": "gazprom"
   },
   {
     "id": "6759976509",
     "alias": "Газпромбанк Инвестиции (BillFO)",
-    "group": "other"
+    "group": "gazprom"
   },
   {
     "id": "6752891369",
     "alias": "Газпромбанк Инвестиции (ИвентГо)",
-    "group": "other"
+    "group": "gazprom"
   },
   {
     "id": "502808508",
@@ -2295,12 +2296,12 @@ export const referenceCatalog: ReferenceApp[] = [
   {
     "id": "6751318954",
     "alias": "ГигаЧат (G8AI)",
-    "group": "other"
+    "group": "sber"
   },
   {
     "id": "6816893254",
     "alias": "ГигаЧат (Gather Desc)",
-    "group": "other"
+    "group": "sber"
   },
   {
     "id": "1566096745",
@@ -2375,27 +2376,27 @@ export const referenceCatalog: ReferenceApp[] = [
   {
     "id": "799358248",
     "alias": "Дом.ру",
-    "group": "other"
+    "group": "domru"
   },
   {
     "id": "6747660359",
     "alias": "Дом.ру (Интернет Дом)",
-    "group": "other"
+    "group": "domru"
   },
   {
     "id": "6754636283",
     "alias": "Дом.ру (ПроСкорость)",
-    "group": "other"
+    "group": "domru"
   },
   {
     "id": "1132469380",
     "alias": "Дом.ру (Мой NTS)",
-    "group": "other"
+    "group": "domru"
   },
   {
     "id": "6759156206",
     "alias": "Дом.ру Бизнес (Корпоративный кабинет бизнеса)",
-    "group": "other"
+    "group": "domru"
   },
   {
     "id": "1237660125",
@@ -2420,37 +2421,37 @@ export const referenceCatalog: ReferenceApp[] = [
   {
     "id": "1660762523",
     "alias": "ДомКлик (ДКлик)",
-    "group": "other"
+    "group": "sber"
   },
   {
     "id": "6742458786",
     "alias": "ДомКлик (Power Place)",
-    "group": "other"
+    "group": "sber"
   },
   {
     "id": "6744403281",
     "alias": "ДомКлик (Путь до дома)",
-    "group": "other"
+    "group": "sber"
   },
   {
     "id": "6746125149",
     "alias": "ДомКлик (Дом Лака)",
-    "group": "other"
+    "group": "sber"
   },
   {
     "id": "6755679069",
     "alias": "ДомКлик (Дом счастья)",
-    "group": "other"
+    "group": "sber"
   },
   {
     "id": "6756063248",
     "alias": "ДомКлик (Дом Гид)",
-    "group": "other"
+    "group": "sber"
   },
   {
     "id": "6760753007",
     "alias": "ДомКлик (Дом семьи)",
-    "group": "other"
+    "group": "sber"
   },
   {
     "id": "6742818619",
@@ -2600,37 +2601,37 @@ export const referenceCatalog: ReferenceApp[] = [
   {
     "id": "1435905858",
     "alias": "Лента",
-    "group": "other"
+    "group": "lenta"
   },
   {
     "id": "6764573805",
     "alias": "Лента (Utkonos)",
-    "group": "other"
+    "group": "lenta"
   },
   {
     "id": "6773338874",
     "alias": "Лента (Л.Доставка)",
-    "group": "other"
+    "group": "lenta"
   },
   {
     "id": "6789156920",
     "alias": "Лента (Легко)",
-    "group": "other"
+    "group": "lenta"
   },
   {
     "id": "6797494251",
     "alias": "Лента (Быстро Продукты)",
-    "group": "other"
+    "group": "lenta"
   },
   {
     "id": "6796680119",
     "alias": "Лента (Лесента)",
-    "group": "other"
+    "group": "lenta"
   },
   {
     "id": "6816046522",
     "alias": "Лента (Лучше Онлайн)",
-    "group": "other"
+    "group": "lenta"
   },
   {
     "id": "6733241962",
@@ -2670,12 +2671,12 @@ export const referenceCatalog: ReferenceApp[] = [
   {
     "id": "6739530834",
     "alias": "Макс (Max)",
-    "group": "other"
+    "group": "max"
   },
   {
     "id": "6836433658",
     "alias": "Макс (Teens)",
-    "group": "other"
+    "group": "max"
   },
   {
     "id": "1467719381",
@@ -2715,22 +2716,22 @@ export const referenceCatalog: ReferenceApp[] = [
   {
     "id": "1641088465",
     "alias": "МКБ (К Деньгам)",
-    "group": "other"
+    "group": "mkb"
   },
   {
     "id": "6639618389",
     "alias": "МКБ (М Старт)",
-    "group": "other"
+    "group": "mkb"
   },
   {
     "id": "6740999029",
     "alias": "МКБ (SaveLoyal)",
-    "group": "other"
+    "group": "mkb"
   },
   {
     "id": "6449224169",
     "alias": "МКБ Бизнес (Делу время)",
-    "group": "other"
+    "group": "mkb"
   },
   {
     "id": "6578443325",
@@ -2780,27 +2781,27 @@ export const referenceCatalog: ReferenceApp[] = [
   {
     "id": "1184367593",
     "alias": "МТС Банк",
-    "group": "other"
+    "group": "mts"
   },
   {
     "id": "6745097862",
     "alias": "МТС Банк (Дом йоги)",
-    "group": "other"
+    "group": "mts"
   },
   {
     "id": "6744692203",
     "alias": "МТС Банк (Кофе в Кармане)",
-    "group": "other"
+    "group": "mts"
   },
   {
     "id": "6754071902",
     "alias": "МТС Деньги (Пять монет)",
-    "group": "other"
+    "group": "mts"
   },
   {
     "id": "6447003820",
     "alias": "МТС Pay (Без наличных)",
-    "group": "other"
+    "group": "mts"
   },
   {
     "id": "1222500908",
@@ -2815,27 +2816,27 @@ export const referenceCatalog: ReferenceApp[] = [
   {
     "id": "1672206897",
     "alias": "Новикомбанк (НовАктив)",
-    "group": "other"
+    "group": "novikom"
   },
   {
     "id": "6746536606",
     "alias": "Новикомбанк (PDF Мастер)",
-    "group": "other"
+    "group": "novikom"
   },
   {
     "id": "6752381465",
     "alias": "Новикомбанк (Uchet)",
-    "group": "other"
+    "group": "novikom"
   },
   {
     "id": "6764754827",
     "alias": "Новикомбанк (LunarCode)",
-    "group": "other"
+    "group": "novikom"
   },
   {
     "id": "6815269506",
     "alias": "Новикомбанк (LogistIn)",
-    "group": "other"
+    "group": "novikom"
   },
   {
     "id": "720725187",
@@ -2945,32 +2946,32 @@ export const referenceCatalog: ReferenceApp[] = [
   {
     "id": "6443545473",
     "alias": "ПСБ (Афина бюджет)",
-    "group": "other"
+    "group": "psb"
   },
   {
     "id": "6453890399",
     "alias": "ПСБ (Наличность)",
-    "group": "other"
+    "group": "psb"
   },
   {
     "id": "6754325353",
     "alias": "ПСБ (Наливаем кофе)",
-    "group": "other"
+    "group": "psb"
   },
   {
     "id": "6754700095",
     "alias": "ПСБ (Чайная церемония)",
-    "group": "other"
+    "group": "psb"
   },
   {
     "id": "6758045372",
     "alias": "ПСБ Бизнес (Основание)",
-    "group": "other"
+    "group": "psb"
   },
   {
     "id": "6784150278",
     "alias": "ПСБ Бизнес (Бархат)",
-    "group": "other"
+    "group": "psb"
   },
   {
     "id": "1622633822",
@@ -3010,87 +3011,87 @@ export const referenceCatalog: ReferenceApp[] = [
   {
     "id": "6748531308",
     "alias": "Рокетбанк (Аут)",
-    "group": "other"
+    "group": "rocket"
   },
   {
     "id": "6761483805",
     "alias": "Рокетбанк (Лукич)",
-    "group": "other"
+    "group": "rocket"
   },
   {
     "id": "6789509535",
     "alias": "Рокетбанк (Блум)",
-    "group": "other"
+    "group": "rocket"
   },
   {
     "id": "1117817509",
     "alias": "Россельхозбанк (Оригинал)",
-    "group": "other"
+    "group": "rshb"
   },
   {
     "id": "6446368818",
     "alias": "Россельхозбанк (Берегу)",
-    "group": "other"
+    "group": "rshb"
   },
   {
     "id": "6503945824",
     "alias": "Россельхозбанк (Свои Финансы)",
-    "group": "other"
+    "group": "rshb"
   },
   {
     "id": "6740397100",
     "alias": "Россельхозбанк (Учет надоя)",
-    "group": "other"
+    "group": "rshb"
   },
   {
     "id": "6754039506",
     "alias": "Россельхозбанк (Ягодный фест)",
-    "group": "other"
+    "group": "rshb"
   },
   {
     "id": "6756363114",
     "alias": "Россельхозбанк (АгроСкан)",
-    "group": "other"
+    "group": "rshb"
   },
   {
     "id": "6760112867",
     "alias": "Россельхозбанк (Pro Зерно)",
-    "group": "other"
+    "group": "rshb"
   },
   {
     "id": "6761167558",
     "alias": "Россельхозбанк (ПРО Жарка)",
-    "group": "other"
+    "group": "rshb"
   },
   {
     "id": "6763329618",
     "alias": "Россельхозбанк (Бычок Каберне)",
-    "group": "other"
+    "group": "rshb"
   },
   {
     "id": "6817277802",
     "alias": "Россельхозбанк (Любовь и гуси)",
-    "group": "other"
+    "group": "rshb"
   },
   {
     "id": "6741426629",
     "alias": "Россельхозбанк Бизнес (ПРОкурочка)",
-    "group": "other"
+    "group": "rshb"
   },
   {
     "id": "6761844867",
     "alias": "Россельхозбанк Бизнес (Тракторный Клуб)",
-    "group": "other"
+    "group": "rshb"
   },
   {
     "id": "1570303634",
     "alias": "Россельхозбанк ЦОС",
-    "group": "other"
+    "group": "rshb"
   },
   {
     "id": "6502390530",
     "alias": "Россельхозбанк ЦОС (Офис в цифре)",
-    "group": "other"
+    "group": "rshb"
   },
   {
     "id": "1401500803",
@@ -3180,102 +3181,102 @@ export const referenceCatalog: ReferenceApp[] = [
   {
     "id": "1208055056",
     "alias": "Совкомбанк (Оригинал)",
-    "group": "other"
+    "group": "sovcom"
   },
   {
     "id": "1626988399",
     "alias": "Совкомбанк (ВсеКарты MDS)",
-    "group": "other"
+    "group": "sovcom"
   },
   {
     "id": "6502664656",
     "alias": "Совкомбанк (Еще Карты)",
-    "group": "other"
+    "group": "sovcom"
   },
   {
     "id": "6523438248",
     "alias": "Совкомбанк (Карты Плюс)",
-    "group": "other"
+    "group": "sovcom"
   },
   {
     "id": "6474597053",
     "alias": "Совкомбанк (Домашний Бюджет)",
-    "group": "other"
+    "group": "sovcom"
   },
   {
     "id": "6736403320",
     "alias": "Совкомбанк (Бонус Карты)",
-    "group": "other"
+    "group": "sovcom"
   },
   {
     "id": "6737838839",
     "alias": "Совкомбанк (Еще карты+)",
-    "group": "other"
+    "group": "sovcom"
   },
   {
     "id": "6670317115",
     "alias": "Совкомбанк (Смарт Бюджет)",
-    "group": "other"
+    "group": "sovcom"
   },
   {
     "id": "6743214681",
     "alias": "Совкомбанк (Мой Бюджет+)",
-    "group": "other"
+    "group": "sovcom"
   },
   {
     "id": "6745510393",
     "alias": "Совкомбанк (MoneyTrack)",
-    "group": "other"
+    "group": "sovcom"
   },
   {
     "id": "6748080126",
     "alias": "Совкомбанк (Тратиум)",
-    "group": "other"
+    "group": "sovcom"
   },
   {
     "id": "6754170588",
     "alias": "Совкомбанк (Мой отзыв)",
-    "group": "other"
+    "group": "sovcom"
   },
   {
     "id": "6755602284",
     "alias": "Совкомбанк (Сравни)",
-    "group": "other"
+    "group": "sovcom"
   },
   {
     "id": "6758455334",
     "alias": "Совкомбанк (Финграм)",
-    "group": "other"
+    "group": "sovcom"
   },
   {
     "id": "6760401373",
     "alias": "Совкомбанк (СКБ. Скидки. Купоны. Бонусы)",
-    "group": "other"
+    "group": "sovcom"
   },
   {
     "id": "6793069530",
     "alias": "Совкомбанк (Синоптик+)",
-    "group": "other"
+    "group": "sovcom"
   },
   {
     "id": "6803087901",
     "alias": "Совкомбанк (SCB Notes)",
-    "group": "other"
+    "group": "sovcom"
   },
   {
     "id": "6476965022",
     "alias": "Совкомбанк Бизнес (Мобайл Чек)",
-    "group": "other"
+    "group": "sovcom"
   },
   {
     "id": "6756668099",
     "alias": "Совкомбанк Инвестиции (OTJ)",
-    "group": "other"
+    "group": "sovcom"
   },
   {
     "id": "6449536033",
     "alias": "Совкомбанк Страхование (PRO Здоровье-ЭФА)",
-    "group": "other"
+    "group": "sovcom"
   },
   {
     "id": "6448322800",
@@ -3650,12 +3651,12 @@ export const referenceCatalog: ReferenceApp[] = [
   {
     "id": "1535767566",
     "alias": "ЮMoney",
-    "group": "other"
+    "group": "yumoney"
   },
   {
     "id": "6474523183",
     "alias": "ЮMoney (Urania Time)",
-    "group": "other"
+    "group": "yumoney"
   },
   {
     "id": "1352346712",
@@ -3824,3 +3825,18 @@ export const referenceCatalog: ReferenceApp[] = [
   }
 ];
 export const referenceById = new Map(referenceCatalog.map(row=>[row.id,row]));
+
+// Literal display-name matches supplement exact IDs; not publisher verification.
+const nameGroups: Array<[string,RegExp]> = [
+  ["sber",/^(?:Сбер|Sberbank|Sber\b|ДомКлик|ГигаЧат|Вжух)/i],
+  ["vtb",/^(?:ВТБ|VTB)(?:\s|$|[-(])/i],
+  ["tbank",/^(?:Т-Банк|Тинькофф|T-Bank|Tinkoff)/i],
+  ["alfa",/^(?:Альфа|Alfa.Bank)/i],
+  ["gazprom",/^Газпромбанк/i],["novikom",/^Новикомбанк/i],["sovcom",/^Совкомбанк/i],
+  ["zenit",/^(?:Банк Зенит|Зенит Банк)/i],["mkb",/^МКБ(?:\s|$)/i],["psb",/^ПСБ(?:\s|$)/i],
+  ["rshb",/^(?:Россельхозбанк|РСХБ)/i],["rocket",/^Рокетбанк/i],["rzd",/^РЖД/i],
+  ["mts",/^МТС(?:\s|$)/i],["vk",/^ВК(?:онтакте|\s|$)/i],["max",/^(?:MAX|МАКС)(?:\s|$)/i],
+  ["domru",/^Дом\.ру/i],["lenta",/^Лента(?:\s|$)/i],["yumoney",/^ЮMoney/i],["rutube",/^Rutube/i],
+  ["avito",/^Авито/i],["happ",/^Happ(?:-|\s|$)/i],["appbank",/^AppBank/i]
+];
+export const collectionFor = (id:string|null,name:string) => referenceById.get(id??"")?.group ?? nameGroups.find(([,pattern])=>pattern.test(name))?.[0] ?? "other";
