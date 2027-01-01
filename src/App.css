@@ -612,3 +612,17 @@ button.ipa-primary:hover:not(:disabled) { background: linear-gradient(135deg,#08
   .workspace .workspace-sidebar .workspace-library-nav .library-nav-item {min-height:2.85rem;padding:.36rem .6rem;}
   .workspace .workspace-footer {padding:.28rem 1.4rem;}
 }
+
+/* Compact only the Apple ID card; keep every saved account visible. */
+.workspace .workspace-sidebar .sidebar-account-panel {padding:.65rem .75rem;border-radius:14px;}
+.workspace .sidebar-account-panel .credentials-container {gap:.45rem;}
+.workspace .sidebar-account-panel .stored-ids {gap:.35rem;}
+.workspace .sidebar-account-panel .stored-ids h3 {font-size:.92rem;line-height:1.35;}
+.workspace .sidebar-account-panel .stored-container {padding:.45rem .55rem;border-radius:10px;box-shadow:none;}
+.workspace .sidebar-account-panel .stored {gap:.35rem;padding:.4rem 0;border-color:var(--line);}
+.workspace .sidebar-account-panel .stored-email {font-size:.82rem;line-height:1.35;min-width:0;}
+.workspace .sidebar-account-panel .stored .action-row {gap:.35rem;}
+.workspace .sidebar-account-panel .stored .action-button {min-width:0;min-height:1.85rem;padding:.3rem .5rem;font-size:.78rem;border-radius:8px;}
+.workspace .sidebar-account-panel .sidebar-signed-in + .stored-ids .stored:not(.add-account) {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;}
+.workspace .sidebar-account-panel .sidebar-signed-in + .stored-ids .stored:not(.add-account) .action-row {width:auto;}
+.workspace .sidebar-account-panel .stored.add-account {padding:.4rem 0 .1rem;font-size:.82rem;border:0;}
