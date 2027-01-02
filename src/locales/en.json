@@ -572,7 +572,24 @@
     "found_count": "Available: {{count}}",
     "checked_count": "Checked {{checked}} of {{total}}",
     "purchase_count": "Purchases: {{shown}} of {{total}}",
-    "waiting_results": "Available apps will appear after checking."
+    "waiting_results": "Available apps will appear after checking.",
+    "sort": "Sort",
+    "sort_newest": "Newest first",
+    "sort_catalog": "Catalog order",
+    "sort_name": "Name",
+    "sort_minimum": "Minimum iOS",
+    "sort_oldest": "Oldest first",
+    "compatibility": "Compatibility",
+    "compat_compatible": "Meets iOS {{os}} requirement",
+    "compat_incompatible": "Not compatible with iOS {{os}}",
+    "compat_unknown": "Compatibility unknown",
+    "file_date": "File date: {{date}} (approx.)",
+    "release_date": "Version date: {{date}}",
+    "metadata_checking": "Checking dates and minimum iOS for available versions…",
+    "metadata_stopped": "Metadata check stopped. Try again later.",
+    "metadata_more": "Check more dates and iOS requirements",
+    "compat_notice": "Minimum iOS comes from the chosen IPA. Unknown does not mean incompatible. * File date is approximate, not a publication date. Installation also depends on license and other requirements.",
+    "choose_compatible": "Select newest checked compatible version"
   },
   "notifications": {
     "title": "Notifications",
@@ -585,5 +602,53 @@
     "download_failed": "IPA download failed",
     "scan_done": "Availability check complete",
     "scan_detail": "Checked: {{checked}} · Versions found: {{available}} · Unknown: {{unknown}}"
+  },
+  "tutorial": {
+    "open": "Take a tour",
+    "title": "Explore iOSBox Loader",
+    "skip": "Close",
+    "sandbox": "Training mode: fictional example. Nothing is downloaded, installed or sent to Apple.",
+    "progress": "Step {{step}} of {{total}}",
+    "back": "Back",
+    "next": "Next",
+    "finish": "Finish",
+    "demo_success": "Example: installation complete",
+    "account": {
+      "title": "Connect your account",
+      "body": "Sign in on the home screen and check the separate App Store status. If Apple requests verification, use your trusted method."
+    },
+    "device": {
+      "title": "Connect iPhone",
+      "body": "Connect via USB, trust the computer on your device, and check the model and iOS version."
+    },
+    "search": {
+      "title": "Find apps",
+      "body": "Enter a name or App Store ID. Purchases, catalog entries and device matches appear in one grid."
+    },
+    "available": {
+      "title": "Restore availability",
+      "body": "Green means Apple returned versions for this account, not guaranteed installation or restored app data."
+    },
+    "version": {
+      "title": "Choose a version",
+      "body": "Check the minimum iOS requirement. Try choosing a compatible version in the example."
+    },
+    "download": {
+      "title": "Download IPA",
+      "body": "Save the chosen version on your computer. Follow the download queue; a phone is not required for downloading."
+    },
+    "install": {
+      "title": "Install and roll back",
+      "body": "Check the selected iPhone. Back up important data before rolling back; older apps may not understand newer data."
+    },
+    "notifications": {
+      "title": "Notifications",
+      "body": "The bell shows application events, including availability checks and device connection changes."
+    },
+    "ipa": {
+      "title": "Your own IPA",
+      "body": "Import an IPA on the home screen. Check its source and use an authorized signing method.",
+      "example": "Local file example — no operations are performed."
+    }
   }
 }

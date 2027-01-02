@@ -97,3 +97,12 @@ func TestUnconfirmedReferenceCannotDownload(t *testing.T) {
         if reply.ErrorCode!="not_in_library" { t.Fatalf("unconfirmed ID accepted for %s",action) }
     }
 }
+
+func TestCatalogMinimumOS(t *testing.T) {
+    for _, value := range []string{"14", "16.7.16", "18.0"} {
+        if !validMinimumOS(value) { t.Errorf("rejected valid minimum OS %q", value) }
+    }
+    for _, value := range []string{"", "17..1", "ios 16", "17.0.1.2", "-1", "1000", "16.0\n"} {
+        if validMinimumOS(value) { t.Errorf("accepted invalid minimum OS %q", value) }
+    }
+}

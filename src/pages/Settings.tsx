@@ -16,6 +16,7 @@ import { DeviceInfo } from "../Device";
 import { checkForUpdates } from "../update";
 
 type SettingsProps = {
+  onTutorial:()=>void;
   settingsOpen: boolean;
   setSettingsOpen: (open: boolean) => void;
   logsOpen: boolean;
@@ -55,6 +56,7 @@ let anisetteServers = [
 ];
 
 export const Settings = ({
+  onTutorial,
   settingsOpen,
   setSettingsOpen,
   logsOpen,
@@ -149,6 +151,7 @@ export const Settings = ({
       <Modal isOpen={settingsOpen} close={() => {if(!checkingUpdate)setSettingsOpen(false);}}>
         <h2 className="settings-title">{t("app.settings")}</h2>
         <div className="settings-container">
+        <button type="button" onClick={onTutorial}>{t("tutorial.open")}</button>
         <Dropdown
           label={t("settings.anisette_server")}
           labelId="anisette-label"

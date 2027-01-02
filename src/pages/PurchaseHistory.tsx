@@ -24,7 +24,7 @@ type PurchasedApp = {
   genre?: string | null;
 };
 
-type StoreVersion = {id:string;displayVersion?:string|null;releaseDate?:string|null;latest:boolean};
+type StoreVersion = {id:string;displayVersion?:string|null;releaseDate?:string|null;releaseDateEstimated?:boolean;minimumOs?:string|null;latest:boolean};
 type StoreReply = {
   status: "signed_out" | "signed_in" | "two_factor" | "ok" | "error";
   email?: string | null;
@@ -41,7 +41,24 @@ type StoreReply = {
 };
 type ProbeResult = {status:"available"|"denied"|"unknown";versions:StoreVersion[];iconUrl?:string|null;error?:string};
 const probeResult = (r:StoreReply):ProbeResult => r.status==="ok"&&!!r.versions?.length ? {status:"available",versions:r.versions,iconUrl:r.iconUrl} : {status:r.errorCode==="license_required"?"denied":"unknown",versions:[],error:r.errorCode??(r.status==="signed_out"?"session_expired":"versions_failed")};
-const stopProbe = (code?:string) => !!code && (/^apple_http_(?:429|403|5\d\d)$/.test(code)||["apple_rate_limit","session_expired","network_request","bridge_unavailable","apple_response","sap_init","sap_sign"].includes(code));
+const stopProbe = (code?:string) => !!code && (/^apple_http_(?:204|429|403|5\d\d)$/.test(code)||["apple_rate_limit","session_expired","network_request","bridge_unavailable","apple_response","sap_init","sap_sign"].includes(code));
+type SortMode = "newest"|"catalog"|"name"|"minimum"|"oldest";
+type Compatibility = "compatible"|"incompatible"|"unknown";
+const osParts=(value?:string|null)=>value&&/^\d{1,3}(\.\d{1,3}){0,2}$/.test(value)?value.split(".").reduce((n,v,i)=>n+Number(v)*1000**(2-i),0):null;
+const compatibility=(minimum?:string|null,device?:string|null):Compatibility=>{
+  const a=osParts(minimum),b=osParts(device);return a===null||b===null?"unknown":a<=b?"compatible":"incompatible";
+};
+const orderKnown=(a:number|null,b:number|null,descending=false)=>a===null?(b===null?0:1):b===null?-1:descending?b-a:a-b;
+const versionDate=(v?:StoreVersion)=>v?.releaseDate&&/^\d{4}-\d{2}-\d{2}$/.test(v.releaseDate)&&Number.isFinite(Date.parse(v.releaseDate))?Date.parse(v.releaseDate):null;
+function VersionFacts({version,deviceOS}:{version?:StoreVersion;deviceOS?:string}){
+  const {t}=useTranslation();if(!version)return null;
+  const state=compatibility(version.minimumOs,deviceOS);
+  return <div className="catalog-version-facts">
+    {version.displayVersion&&<span>v{version.displayVersion}{osParts(version.minimumOs)!==null?" · iOS "+version.minimumOs+"+":""}</span>}
+    {version.releaseDate&&<span>{t(version.releaseDateEstimated?"reference_catalog.file_date":"reference_catalog.release_date",{date:version.releaseDate})}</span>}
+    {deviceOS&&<span className={"catalog-compat-state "+state}>{t("reference_catalog.compat_"+state,{os:deviceOS})}</span>}
+  </div>;
+}
 const appKey = (app: PurchasedApp) => app.id ? "id:" + app.id : "bundle:" + app.bundleId;
 
 type DownloadJob = { id: string; name: string; path: string; status: "queued" | "running" | "done" | "failed"; error?: string; versionId?: string; minimumOs?: string };
@@ -59,7 +76,7 @@ function RestoreAvailabilityBadge() {
 const loginErrorKey=(code?:string|null)=>code==="apple_http_204"?"purchase_history.apple_http_204":code==="apple_http_429"||code==="apple_rate_limit"?"purchase_history.apple_rate_limit":code==="apple_response"?"purchase_history.apple_response":"purchase_history.login_failed";
 export type StoreAuthState = "connecting" | "connected" | "verify" | "required";
 export type DeviceConnectionStatus = "checking"|"connected"|"disconnected"|"unknown"|"unselected";
-export function PurchaseHistory({ device, deviceConnection, primaryEmail, onQueueActive, onAuthState, visible, onNotice }: { visible:boolean; device: DeviceInfo | null; deviceConnection:DeviceConnectionStatus; primaryEmail: string | null; onQueueActive: (active: boolean) => void; onAuthState: (value: {accountKey:string;status:StoreAuthState}) => void; onNotice: (kind:"success"|"warning"|"info",title:string,detail?:string)=>void }) {
+export function PurchaseHistory({ device, deviceConnection, primaryEmail, onQueueActive, onAuthState, visible, onNotice, onTutorial }: { onTutorial:()=>void; visible:boolean; device: DeviceInfo | null; deviceConnection:DeviceConnectionStatus; primaryEmail: string | null; onQueueActive: (active: boolean) => void; onAuthState: (value: {accountKey:string;status:StoreAuthState}) => void; onNotice: (kind:"success"|"warning"|"info",title:string,detail?:string)=>void }) {
   const { t } = useTranslation();
   const [apps, setApps] = useState<PurchasedApp[] | null>(null);
   const [source, setSource] = useState<"import" | "live">("import");
@@ -77,6 +94,12 @@ export function PurchaseHistory({ device, deviceConnection, primaryEmail, onQueu
   const [scanPaused,setScanPaused]=useState(false);
   const [scanAll,setScanAll]=useState(false);
   const [availableOnly,setAvailableOnly]=useState(false);
+  const [sortMode,setSortMode]=useState<SortMode>("newest");
+  const [compatFilter,setCompatFilter]=useState<"all"|Compatibility>("all");
+  const [metadataPass,setMetadataPass]=useState(0);
+  const [catalogMetadataRunning,setCatalogMetadataRunning]=useState(false);
+  const [catalogMetadataError,setCatalogMetadataError]=useState("");
+  const attemptedMetadata=useRef(new Set<string>());
   const probeFlight=useRef<{id:string;promise:Promise<StoreReply>}|null>(null);
   const lookUpVersions=(id:string)=>{
     const existing=probeFlight.current;
@@ -90,7 +113,7 @@ export function PurchaseHistory({ device, deviceConnection, primaryEmail, onQueu
   const [scanError,setScanError]=useState("");
   const [scanGeneration,setScanGeneration]=useState(0);
   const rememberProbe=(id:string,result:ProbeResult)=>{probeRef.current={...probeRef.current,[id]:result};setProbeResults(probeRef.current);};
-  const resetProbes=()=>{probeRef.current={};setProbeResults({});setScanError("");setScanGeneration(n=>n+1);};
+  const resetProbes=()=>{attemptedMetadata.current.clear();setCatalogMetadataError("");probeRef.current={};setProbeResults({});setScanError("");setScanGeneration(n=>n+1);};
   const loadAllStop=useRef(false);
   const autoLoaded=useRef(false);
   const [loadingAll,setLoadingAll]=useState(false);
@@ -437,6 +460,49 @@ export function PurchaseHistory({ device, deviceConnection, primaryEmail, onQueu
   const shownReferences=(availableOnly?availableRefs:unmatched).filter(row=>!onlyMissing||!deviceApps?.some(app=>app.storeId===row.id));
   const shownReferenceCount=referenceGroup==="all"&&!searchTerm?referenceLimit:shownReferences.length;
   const shownLocalCandidates=(!onlyMissing&&(referenceGroup!=="all"||!!searchTerm)?localCandidates:[]).filter(app=>!availableOnly||!!app.storeId&&probeResults[app.storeId]?.status==="available");
+  const deviceOS=deviceConnection==="connected"?device?.version:undefined;
+  const latestFor=(id?:string|null)=>id?probeResults[id]?.versions.find(v=>v.latest):undefined;
+  const matchingMetadataIds=scanIds.filter(id=>probeResults[id]?.status==="available"&&latestFor(id)&&!latestFor(id)?.displayVersion);
+  // Only enrich confirmed results in the current scan, not the entire purchase library.
+  useEffect(()=>{
+    if(!visible||!account||source!=="live"||!scanFinished||scanPaused||busy||checking||loadingAll||queueActive||choosing||versionApp||installChoice||catalogMetadataError)return;
+    const ids=scanIds.filter(id=>!attemptedMetadata.current.has(id)&&probeRef.current[id]?.status==="available"&&probeRef.current[id]?.versions.some(v=>v.latest&&!v.displayVersion)).slice(0,12);
+    if(!ids.length)return;
+    let cancelled=false;
+    const run=scanGate.current.catch(()=>{}).then(async()=>{
+      if(cancelled)return;setCatalogMetadataRunning(true);
+      try{
+        for(const id of ids){
+          if(cancelled)break;
+          const version=probeRef.current[id]?.versions.find(v=>v.latest&&!v.displayVersion);if(!version)continue;
+          attemptedMetadata.current.add(id);
+          let reply:StoreReply;
+          try{reply=await invoke<StoreReply>("appstore_version_metadata",{id,versionId:version.id});}
+          catch{reply={status:"error",errorCode:"bridge_unavailable"};}
+          if(cancelled){attemptedMetadata.current.delete(id);break;}
+          const result=probeRef.current[id];
+          if(reply.status==="ok"&&reply.version?.id===version.id&&result?.status==="available"){
+            const meta=reply.version;rememberProbe(id,{...result,versions:result.versions.map(v=>v.id===meta.id?meta:v)});
+          }else if(reply.status==="signed_out"||stopProbe(reply.errorCode??undefined)){setCatalogMetadataError(reply.errorCode??"session_expired");break;}
+          await new Promise(resolve=>window.setTimeout(resolve,1500));
+        }
+      }finally{if(!cancelled)setCatalogMetadataRunning(false);}
+    });
+    scanGate.current=run;
+    return()=>{cancelled=true;setCatalogMetadataRunning(false);};
+  },[visible,account,source,scanFinished,scanPaused,busy,checking,loadingAll,queueActive,choosing,versionApp,installChoice,scanIds,scanGeneration,metadataPass,catalogMetadataError]);
+  const entries=[
+    ...filtered.map(app=>({kind:"purchase" as const,app,name:app.name,id:app.id})),
+    ...shownReferences.map(row=>({kind:"reference" as const,row,name:row.alias,id:row.id})),
+    ...shownLocalCandidates.map(local=>({kind:"device" as const,local,name:local.name,id:local.storeId}))
+  ].filter(e=>!deviceOS||compatFilter==="all"||compatibility(latestFor(e.id)?.minimumOs,deviceOS)===compatFilter);
+  if(sortMode!=="catalog")entries.sort((a,b)=>{
+    const va=latestFor(a.id),vb=latestFor(b.id);
+    const diff=sortMode==="name"?a.name.localeCompare(b.name):sortMode==="minimum"?orderKnown(osParts(va?.minimumOs),osParts(vb?.minimumOs)):orderKnown(versionDate(va),versionDate(vb),sortMode==="newest");
+    return diff;
+  });
+  let referenceShown=0;
+  const visibleEntries=entries.filter(e=>e.kind!=="reference"||referenceShown++<shownReferenceCount);
   const referenceApp=(id:string,name:string,bundleId:string|null=null):PurchasedApp=>({id,name,bundleId,version:null,purchaseDate:null,kind:"iphone",referenceOnly:true,iconUrl:probeResults[id]?.iconUrl||deviceArtwork[id]||publicArtwork[id]});
   const resumeProbe=()=>{setScanError("");setScanPaused(false);setScanGeneration(n=>n+1);};
   const retryUnknown=()=>{for(const id of scanIds){if(probeRef.current[id]?.status==="unknown")delete probeRef.current[id];}probeRef.current={...probeRef.current};setProbeResults(probeRef.current);resumeProbe();};
@@ -446,7 +512,7 @@ export function PurchaseHistory({ device, deviceConnection, primaryEmail, onQueu
         <h2>{t("purchase_history.title")}</h2>
         <p>{t("purchase_history.live_subtitle")}</p>
       </div>
-      <button disabled={busy || checking || queueActive || choosing || scanRunning} onClick={load}><FiUpload aria-hidden="true"/> {t("purchase_history.import")}</button>
+      <div className="catalog-header-actions"><button type="button" onClick={onTutorial}><FiBookOpen aria-hidden="true"/> {t("tutorial.open")}</button><button disabled={busy || checking || queueActive || choosing || scanRunning} onClick={load}><FiUpload aria-hidden="true"/> {t("purchase_history.import")}</button></div>
     </header>
     <div className="purchase-history-account">
       {checking ? <p role="status">{t("purchase_history.connecting")}</p> : account ? <div className="purchase-history-account-row store-session-card">
@@ -512,9 +578,13 @@ export function PurchaseHistory({ device, deviceConnection, primaryEmail, onQueu
       <div className="catalog-controls catalog-library-controls"><div className="catalog-filter-group"><label className="catalog-genre-control"><span>{t("versions.category")}</span><select value={genre} onChange={e=>setGenre(e.target.value)}><option value="">{t("versions.all_categories")}</option>{genres.map(g=><option key={g}>{g}</option>)}</select></label>
         {source==="live"&&account&&hasAccessCandidates&&<button type="button" className={"catalog-availability-filter"+(availableCount>0?" has-available":"")+(availableOnly?" selected":"")} aria-pressed={availableOnly} onClick={()=>setAvailableOnly(v=>!v)}><FiFilter aria-hidden="true"/><span>{t("reference_catalog.available_only")}</span><span className="catalog-filter-count">{availableCount}</span>{availableOnly&&<FiCheckCircle aria-hidden="true"/>}</button>}
       </div>{source==="live"&&hasMore&&!loadingAll&&<button disabled={busy||queueActive} onClick={()=>{autoLoaded.current=true;void loadAll();}}>{t("versions.load_all")}</button>}{loadingAll&&<button onClick={()=>{loadAllStop.current=true;}}>{t("common.cancel")}</button>}</div>
-      <p role="status" className="installed-apps-summary">{t(source==="live"?"reference_catalog.purchase_count":"installed_apps.count", { shown: filtered.length, total: apps.length })}
+      <div className="catalog-sort-toolbar">
+        <label className="catalog-genre-control"><span>{t("reference_catalog.sort")}</span><select value={sortMode} onChange={e=>setSortMode(e.target.value as SortMode)}>{(["newest","catalog","name","minimum","oldest"] as const).map(mode=><option key={mode} value={mode}>{t("reference_catalog.sort_"+mode)}</option>)}</select></label>
+        {deviceOS&&<div className="catalog-compat-filters" role="group" aria-label={t("reference_catalog.compatibility")}>{(["all","compatible","incompatible","unknown"] as const).map(mode=><button type="button" className={mode+" "+(compatFilter===mode?"selected":"")} aria-pressed={compatFilter===mode} key={mode} onClick={()=>setCompatFilter(mode)}>{t(mode==="all"?"reference_catalog.all":"reference_catalog.compat_"+mode,{os:deviceOS})}</button>)}</div>}
+      </div>
+      <p role="status" className="installed-apps-summary">{t(source==="live"?"reference_catalog.purchase_count":"installed_apps.count", { shown: visibleEntries.filter(e=>e.kind==="purchase").length, total: apps.length })}
         {source === "live" && " · " + t("purchase_history.live_total", { loaded: apps.length, total })}
-        {(shownReferences.length>0||shownLocalCandidates.length>0)&&" · "+t("reference_catalog.result_count",{count:filtered.length+Math.min(shownReferences.length,shownReferenceCount)+shownLocalCandidates.length})}
+        {source==="live"&&" · "+t("reference_catalog.result_count",{count:visibleEntries.length})}
       </p>
       {source==="live"&&apps.length<total&&<div className="catalog-history-progress" role="status"><p>{t(loadingAll?"reference_catalog.loading_all":"reference_catalog.partial",{loaded:apps.length,total})}</p><progress max={Math.max(total,1)} value={Math.min(apps.length,total)}/></div>}
       {source==="live"&&account&&hasAccessCandidates&&<section className={"catalog-access-status"+(scanFinished?" complete":"")} aria-label={t("reference_catalog.auto_title")}>
@@ -533,9 +603,12 @@ export function PurchaseHistory({ device, deviceConnection, primaryEmail, onQueu
         {scanIds.length>0&&<div className="catalog-scan-progress"><div className="catalog-scan-numbers"><span>{t("reference_catalog.checked_count",{checked:scanDone,total:scanIds.length})}</span><strong>{scanPercent}%</strong></div><progress aria-label={t("reference_catalog.auto_title")} max={scanIds.length} value={scanDone}/></div>}
         {scanError&&<p role="status">{t("reference_catalog.scan_stopped")} ({scanError})</p>}
       </section>}
-      {filtered.length===0&&shownReferences.length===0&&shownLocalCandidates.length===0&&!scanRunning&&<p>{t(availableOnly&&hasAccessCandidates&&!scanFinished?"reference_catalog.waiting_results":source==="live"&&apps.length<total?"reference_catalog.search_incomplete":"installed_apps.empty")}</p>}
+      {catalogMetadataRunning&&<p role="status">{t("reference_catalog.metadata_checking")}</p>}
+      {catalogMetadataError&&<p role="status">{t("reference_catalog.metadata_stopped")} ({catalogMetadataError})</p>}
+      {!catalogMetadataRunning&&scanFinished&&matchingMetadataIds.length>0&&<div className="catalog-controls"><button type="button" disabled={busy||queueActive||scanPaused} onClick={()=>{for(const id of matchingMetadataIds)attemptedMetadata.current.delete(id);setCatalogMetadataError("");setMetadataPass(n=>n+1);}}>{t("reference_catalog.metadata_more")}</button></div>}
+      {visibleEntries.length===0&&!scanRunning&&<p>{t(availableOnly&&hasAccessCandidates&&!scanFinished?"reference_catalog.waiting_results":source==="live"&&apps.length<total?"reference_catalog.search_incomplete":"installed_apps.empty")}</p>}
       <ul className="store-app-grid" aria-label={t("purchase_history.title")}>
-        {filtered.map(app => <li key={appKey(app)} className={"store-app-card"+(isRestoreAvailable(app.id)?" restore-available":"")}>
+        {visibleEntries.map(entry=>{if(entry.kind==="purchase"){const app=entry.app;return <li key={appKey(app)} className={"store-app-card"+(isRestoreAvailable(app.id)?" restore-available":"")}>
           <div className="store-card-main">
           <AppIcon key={app.iconUrl ?? ""} app={app}/>
           <div className="installed-app-info">
@@ -544,7 +617,7 @@ export function PurchaseHistory({ device, deviceConnection, primaryEmail, onQueu
             {isRestoreAvailable(app.id)&&<RestoreAvailabilityBadge/>}
             {referenceById.has(app.id??"")&&<span>{t("reference_catalog.alias",{name:referenceById.get(app.id??"")?.alias})}</span>}
             {app.artist && <span>{app.artist}</span>}
-            {app.version && <span>{t("version")} {app.version}</span>}
+            {latestFor(app.id)?.displayVersion?<VersionFacts version={latestFor(app.id)} deviceOS={deviceOS}/>:app.version&&<span>{t("version")} {app.version}</span>}
           </div></div>
           <div className="store-card-meta">
             {app.kind && <span>{app.kind}</span>}
@@ -557,8 +630,7 @@ export function PurchaseHistory({ device, deviceConnection, primaryEmail, onQueu
               {mobileApp(app) && <button disabled={!account || busy || checking || choosing || queue.some(job => job.id === app.id && (job.status === "queued" || job.status === "running"))} onClick={() => setVersionApp(app)}><FiLayers aria-hidden="true"/>{t("versions.choose")}</button>}
               {mobileApp(app) && <button className="store-latest-download" disabled={!account||busy||checking||choosing||queue.some(job=>job.id===app.id&&(job.status==="queued"||job.status==="running"))} onClick={()=>void enqueue(app)}><FiDownload aria-hidden="true"/>{t("versions.download_latest")}</button>}
             </div>}
-        </li>)}
-        {shownReferences.slice(0,shownReferenceCount).map(row=>{
+        </li>;}if(entry.kind==="reference"){const row=entry.row;
           const local=deviceApps?.find(app=>app.storeId===row.id);
           const app=referenceApp(row.id,row.alias,local?.bundleId??null);
           const result=probeResults[row.id];
@@ -566,7 +638,7 @@ export function PurchaseHistory({ device, deviceConnection, primaryEmail, onQueu
           return <li className={"store-app-card"+(isRestoreAvailable(row.id)?" restore-available":"")} key={"reference:"+row.id}>
             <div className="store-card-main"><AppIcon key={app.iconUrl??""} app={app}/><div className="installed-app-info"><strong>{row.alias}</strong>
               {isRestoreAvailable(row.id)?<RestoreAvailabilityBadge/>:<span>{t(result?.status==="denied"?"reference_catalog.denied":result?.status==="unknown"?"reference_catalog.unknown":"reference_catalog.pending")}</span>}
-              {result?.status==="available"&&<span>{latest?.displayVersion?"v"+latest.displayVersion+" · ":""}{t("versions.choose")}: {result.versions.length}</span>}
+              {result?.status==="available"&&<><VersionFacts version={latest} deviceOS={deviceOS}/><span>{t("versions.choose")}: {result.versions.length}</span></>}
               {local&&<span>{t("reference_catalog.on_device")}: {local.name}</span>}
             </div></div>
             <details className="store-card-details"><summary>{t("common.more_details")}</summary><span>App Store ID: {row.id}</span></details>
@@ -574,13 +646,13 @@ export function PurchaseHistory({ device, deviceConnection, primaryEmail, onQueu
               {result?.status==="available"&&<button disabled={busy||queueActive||choosing} onClick={()=>void enqueue(app)}><FiDownload aria-hidden="true"/>{t("versions.download_latest")}</button>}
             </div>
           </li>;
-        })}
-        {shownLocalCandidates.map(local=>{
+        }
+        const local=entry.local;
           const app=referenceApp(local.storeId??"",local.name,local.bundleId);
           const result=local.storeId?probeResults[local.storeId]:undefined;
           return <li className={"store-app-card"+(isRestoreAvailable(local.storeId)?" restore-available":"")} key={"device:"+local.bundleId}>
             <div className="store-card-main"><AppIcon key={app.iconUrl??""} app={app}/><div className="installed-app-info"><strong>{local.name}</strong><span>{t("reference_catalog.on_device")}</span>
-              {local.version&&<span>{t("version")} {local.version}</span>}
+              {local.version&&<span>{t("version")} {local.version}</span>}{latestFor(local.storeId)&&<VersionFacts version={latestFor(local.storeId)} deviceOS={deviceOS}/>}
               {isRestoreAvailable(local.storeId)?<RestoreAvailabilityBadge/>:<span>{t(!local.storeId?"reference_catalog.no_store_id":result?.status==="denied"?"reference_catalog.denied":result?.status==="unknown"?"reference_catalog.unknown":"reference_catalog.pending")}</span>}
             </div></div>
             <details className="store-card-details"><summary>{t("common.more_details")}</summary><span className="installed-app-bundle">{[local.bundleId,local.storeId?"App Store ID: "+local.storeId:null].filter(Boolean).join(" · ")}</span></details>
@@ -591,12 +663,12 @@ export function PurchaseHistory({ device, deviceConnection, primaryEmail, onQueu
         })}
       </ul>
       {source==="live"&&hasMore&&<div className="catalog-controls"><button type="button" disabled={busy||queueActive} onClick={()=>refreshLive(page+1)}>{t("purchase_history.more")}</button></div>}
-      {shownReferences.length>shownReferenceCount&&<div className="catalog-controls"><button onClick={()=>setReferenceLimit(n=>n+24)}>{t("reference_catalog.more")}</button></div>}
+      {entries.filter(e=>e.kind==="reference").length>shownReferenceCount&&<div className="catalog-controls"><button onClick={()=>setReferenceLimit(n=>n+24)}>{t("reference_catalog.more")}</button></div>}
       {(shownReferences.length>0||shownLocalCandidates.length>0)&&<p className="installed-apps-note">{t("reference_catalog.notice")}{shownLocalCandidates.length>0&&" "+t("reference_catalog.device_notice")}</p>}
       {(availableCount>0||filtered.some(app=>isRestoreAvailable(app.id)))&&source==="live"&&account&&<p className="installed-apps-note">{t("reference_catalog.restore_hint")}</p>}
       <p className="installed-apps-note">{t(source === "live" ? "purchase_history.live_notice" : "purchase_history.imported_notice")}</p>
     </>}
-    {versionApp && <VersionPicker key={versionApp.id} app={versionApp} initialProbe={versionApp.id?probeResults[versionApp.id]:undefined} lookUpVersions={lookUpVersions} onProbe={result=>{if(versionApp.id)rememberProbe(versionApp.id,result);}} onMetadata={meta=>{const id=versionApp.id;if(!id)return;const cached=probeRef.current[id];if(cached?.status==="available")rememberProbe(id,{...cached,versions:cached.versions.map(row=>row.id===meta.id?meta:row)});}} device={device} close={()=>setVersionApp(null)} onDownload={async(v)=>{await enqueue(versionApp,v);setVersionApp(null);}}/>}
+    {versionApp && <VersionPicker key={versionApp.id} app={versionApp} initialProbe={versionApp.id?probeResults[versionApp.id]:undefined} lookUpVersions={lookUpVersions} onProbe={result=>{if(versionApp.id)rememberProbe(versionApp.id,result);}} onMetadata={meta=>{const id=versionApp.id;if(!id)return;const cached=probeRef.current[id];if(cached?.status==="available")rememberProbe(id,{...cached,versions:cached.versions.map(row=>row.id===meta.id?meta:row)});}} device={deviceConnection==="connected"?device:null} close={()=>setVersionApp(null)} onDownload={async(v)=>{await enqueue(versionApp,v);setVersionApp(null);}}/>}
   </section>;
 }
 
@@ -639,6 +711,8 @@ function VersionPicker({app,device,close,onDownload,initialProbe,onProbe,onMetad
     return()=>{live=false;};
   },[app.id,reload]);
   const chosen=versions.find(v=>v.id===selected);
+  const incompatible=compatibility(chosen?.minimumOs,device?.version)==="incompatible";
+  const bestCompatible=device?recentVersions(versions).filter(v=>v.displayVersion&&compatibility(v.minimumOs,device.version)==="compatible").sort((a,b)=>a.latest!==b.latest?(a.latest?-1:1):orderKnown(versionDate(a),versionDate(b),true))[0]:undefined;
   const recent=versions.slice(0,autoCount);
   const recentResolved=recent.filter(v=>!!v.displayVersion).length;
   const selectedFailure=chosen&&!chosen.displayVersion?metadataFailures[chosen.id]:undefined;
@@ -673,7 +747,7 @@ function VersionPicker({app,device,close,onDownload,initialProbe,onProbe,onMetad
     setMetadataFailures({});setAutoPaused(false);setError("");
   };
   const install=async(rollback:boolean)=>{
-    if(!chosen?.displayVersion||!device||device.connectionType!=="USB"||loading||saving||resolving||installing)return;
+    if(incompatible||!chosen?.displayVersion||!device||device.connectionType!=="USB"||loading||saving||resolving||installing)return;
     setInstalling(true);setError("");setInstalledMessage("");
     try {
       const confirmed=await ask(t(rollback?"versions.confirm_rollback":"versions.confirm_install",{app:app.name,version:chosen.displayVersion,device:device.name}));
@@ -701,7 +775,7 @@ function VersionPicker({app,device,close,onDownload,initialProbe,onProbe,onMetad
       <div className="version-rows" role="radiogroup" aria-label={t("versions.choose")}>{visible.map(v=><label key={v.id} className={selected===v.id?"selected":""}>
         <input type="radio" name="app-version" checked={selected===v.id} disabled={saving||installing} onChange={()=>{setError("");setSelected(v.id);}}/>
         <span><strong>{v.displayVersion?("v"+v.displayVersion):metadataFailures[v.id]?t("versions.metadata_unavailable"):metadataActive===v.id||(!autoPaused&&recent.some(row=>row.id===v.id))?t("versions.metadata_pending"):t("versions.metadata_not_loaded")}</strong><small>{t("versions.build_label",{id:v.id})}</small></span>
-        {v.latest&&<span className="version-latest">{t("versions.latest")}</span>}{v.releaseDate&&<small>{v.releaseDate}</small>}
+        {v.latest&&<span className="version-latest">{t("versions.latest")}</span>}{v.releaseDate&&<small title={t(v.releaseDateEstimated?"reference_catalog.file_date":"reference_catalog.release_date",{date:v.releaseDate})}>{v.releaseDate}{v.releaseDateEstimated?"*":""}</small>}{v.minimumOs&&osParts(v.minimumOs)!==null&&<small className={"catalog-compat-state "+compatibility(v.minimumOs,device?.version)}>iOS {v.minimumOs}+{device?" · "+t("reference_catalog.compat_"+compatibility(v.minimumOs,device.version),{os:device.version}):""}</small>}
       </label>)}</div>
       {!loading&&recent.length>0&&recentResolved<recent.length&&<div className="version-metadata-progress" role="status"><span>{t("versions.metadata_progress",{done:recentResolved,total:recent.length})}</span>{metadataActive&&<FiRefreshCw className="catalog-spin" aria-hidden="true"/>}</div>}
       {filter.trim()&&versions.some(row=>!row.displayVersion)&&<p className="installed-apps-note">{t("versions.search_partial")}</p>}
@@ -711,9 +785,9 @@ function VersionPicker({app,device,close,onDownload,initialProbe,onProbe,onMetad
         {(autoPaused||Object.keys(metadataFailures).length>0)&&<button type="button" disabled={!!metadataActive||saving||installing} onClick={retryMetadata}>{t("versions.retry_metadata")}</button>}
       </div>}
       {error&&<p role="alert">{error==="license_required"?t("reference_catalog.license_required"):error==="session_expired"?t("versions.session_expired"):t("versions.error")+" ("+error+")"}</p>}
-      <p className="installed-apps-note">{t("versions.compatibility_notice")}</p>
+      <p className="installed-apps-note">{t("reference_catalog.compat_notice")}</p>{bestCompatible&&bestCompatible.id!==selected&&<button type="button" disabled={saving||installing} onClick={()=>{setFilter("");setSelected(bestCompatible.id);setError("");}}>{t("reference_catalog.choose_compatible")}</button>}
       <button className="version-download" disabled={!chosen?.displayVersion||loading||resolving||saving||installing} onClick={async()=>{if(!chosen)return;setSaving(true);try{await onDownload(chosen);}finally{if(active.current)setSaving(false);}}}><FiDownload aria-hidden="true"/> {t("versions.download")}</button>
-      <div className="version-install-actions"><button disabled={!device||device.connectionType!=="USB"||!chosen?.displayVersion||loading||resolving||saving||installing} onClick={()=>void install(false)}><FiSmartphone aria-hidden="true"/> {t("versions.install")}</button><button disabled={!device||device.connectionType!=="USB"||!chosen?.displayVersion||loading||resolving||saving||installing} onClick={()=>void install(true)}>{t("versions.rollback")}</button></div>
+      <div className="version-install-actions"><button disabled={incompatible||!device||device.connectionType!=="USB"||!chosen?.displayVersion||loading||resolving||saving||installing} onClick={()=>void install(false)}><FiSmartphone aria-hidden="true"/> {t("versions.install")}</button><button disabled={incompatible||!device||device.connectionType!=="USB"||!chosen?.displayVersion||loading||resolving||saving||installing} onClick={()=>void install(true)}>{t("versions.rollback")}</button></div>
       {installing&&<p role="status">{t("versions.installing")}</p>}
       {installedMessage&&<p role="status">{installedMessage}</p>}
       <p className="installed-apps-note">{t("versions.install_notice")}</p>

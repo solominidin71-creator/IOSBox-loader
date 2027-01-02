@@ -1,0 +1,38 @@
+--- a/pkg/appstore/appstore_get_version_metadata.go
++++ b/pkg/appstore/appstore_get_version_metadata.go
+@@ -20,3 +20,5 @@
+-	DisplayVersion string
+-	ReleaseDate    time.Time
+-}
++	DisplayVersion string
++	ReleaseDate    time.Time
++	MinimumOSVersion string
++	ReleaseDateEstimated bool
++}
+--- a/pkg/appstore/appstore_partial_zip.go
++++ b/pkg/appstore/appstore_partial_zip.go
+@@ -30,3 +30,5 @@
+-	DisplayVersion string
+-	ReleaseDate    time.Time
+-}
++	DisplayVersion string
++	ReleaseDate    time.Time
++	MinimumOSVersion string
++	ReleaseDateEstimated bool
++}
+@@ -233,4 +235,11 @@
+-	return versionMetadata{
+-		DisplayVersion: displayVersion,
+-		ReleaseDate:    releaseDate,
+-	}, nil
++	minimumOS, _ := metadata["MinimumOSVersion"].(string)
++	estimated := true
++	for _, key := range infoPlistReleaseDateKeys {
++		if _, ok := metadata[key]; ok { estimated = false; break }
++	}
++	return versionMetadata{
++		DisplayVersion: displayVersion,
++		ReleaseDate:    releaseDate,
++		MinimumOSVersion: strings.TrimSpace(minimumOS),
++		ReleaseDateEstimated: estimated,
++	}, nil

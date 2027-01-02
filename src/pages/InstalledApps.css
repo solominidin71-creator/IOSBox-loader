@@ -195,3 +195,11 @@
 .purchase-history button.catalog-availability-filter.has-available .catalog-filter-count{background:color-mix(in srgb,var(--restore-outline) 22%,var(--surface));color:var(--restore-green);}
 .purchase-history button.catalog-availability-filter.selected,.purchase-history button.catalog-availability-filter.selected:hover{color:#fff;background:#176c43;border-color:var(--restore-outline);}
 .purchase-history button.catalog-availability-filter.selected .catalog-filter-count{color:#fff;background:#ffffff24;}
+
+.catalog-header-actions,.catalog-sort-toolbar,.catalog-compat-filters{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+.catalog-sort-toolbar{margin:.5rem 0}.catalog-compat-filters button{font-size:.8rem}
+.catalog-compat-filters .selected{outline:1px solid #2683e8}
+.catalog-compat-filters .selected.compatible,.catalog-compat-state.compatible{color:var(--restore-green);border-color:var(--restore-outline)}
+.catalog-compat-filters .selected.incompatible,.catalog-compat-state.incompatible{color:#cf775b}
+.catalog-version-facts{display:grid;gap:2px}.catalog-version-facts span{font-size:.82rem}
+.version-rows label{flex-wrap:wrap}.version-rows label .catalog-compat-state{font-size:.75rem}

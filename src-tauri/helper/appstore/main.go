@@ -82,6 +82,8 @@ type versionInfo struct {
     ID string `json:"id"`
     DisplayVersion string `json:"displayVersion,omitempty"`
     ReleaseDate string `json:"releaseDate,omitempty"`
+    ReleaseDateEstimated bool `json:"releaseDateEstimated,omitempty"`
+    MinimumOS string `json:"minimumOs,omitempty"`
     Latest bool `json:"latest"`
 }
 type response struct {
@@ -279,6 +281,15 @@ func mobilePlatform(app appstore.App) appstore.Platform {
     }
     return platform
 }
+func validMinimumOS(value string) bool {
+    parts := strings.Split(value, ".")
+    if len(parts) < 1 || len(parts) > 3 { return false }
+    for _, part := range parts {
+        if len(part) == 0 || len(part) > 3 { return false }
+        for _, ch := range part { if ch < '0' || ch > '9' { return false } }
+    }
+    return true
+}
 func validVersionID(id string) bool {
     n, err := strconv.ParseUint(id,10,64)
     return err == nil && n > 0 && strconv.FormatUint(n,10) == id
@@ -339,6 +350,8 @@ func (s *session) getVersions(req request) response {
         if err != nil { return versionFailure(err,"version_metadata_failed") }
         if strings.TrimSpace(out.DisplayVersion)=="" || len(out.DisplayVersion)>100 { return fail("version_metadata_failed") }
         meta.DisplayVersion = out.DisplayVersion
+        if validMinimumOS(out.MinimumOSVersion) { meta.MinimumOS = out.MinimumOSVersion }
+        meta.ReleaseDateEstimated = out.ReleaseDateEstimated
         if !out.ReleaseDate.IsZero() { meta.ReleaseDate = out.ReleaseDate.Format("2006-01-02") }
         s.versions[id][req.VersionID] = meta
     }

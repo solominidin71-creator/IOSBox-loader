@@ -69,6 +69,8 @@ pub struct StoreVersion {
     id: String,
     display_version: Option<String>,
     release_date: Option<String>,
+    release_date_estimated: Option<bool>,
+    minimum_os: Option<String>,
     latest: bool,
 }
 #[derive(Deserialize, Serialize)]

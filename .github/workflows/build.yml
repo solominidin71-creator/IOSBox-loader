@@ -72,6 +72,10 @@ jobs:
           $source = $source.Replace($field, ($field + [Environment]::NewLine + "ArtworkURL string"))
           $source = $source.Replace($result, ($result + [Environment]::NewLine + "ArtworkURL: item.ArtworkURL,"))
           [System.IO.File]::WriteAllText((Resolve-Path $versionSource).Path, $source)
+          git -C .ipatool-src apply --unidiff-zero --check ../src-tauri/helper/ipatool-version-metadata.patch
+          if ($LASTEXITCODE -ne 0) { throw "Pinned IPA metadata patch changed" }
+          git -C .ipatool-src apply --unidiff-zero ../src-tauri/helper/ipatool-version-metadata.patch
+          if ($LASTEXITCODE -ne 0) { throw "IPA metadata patch failed" }
           Copy-Item .ipatool-src/LICENSE .iosbox-helper/LICENSE-ipatool
           $out = Join-Path (Get-Location) '.iosbox-helper/iosbox-appstore.exe'
           Push-Location .ipatool-src

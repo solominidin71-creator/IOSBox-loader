@@ -17,6 +17,7 @@ import { listen } from "@tauri-apps/api/event";
 import OperationView from "./components/OperationView";
 import { toast } from "sonner";
 import { Modal } from "./components/Modal";
+import { LoaderTutorial } from "./components/LoaderTutorial";
 import { Certificates } from "./pages/Certificates";
 import { AppIds } from "./pages/AppIds";
 import { Settings } from "./pages/Settings";
@@ -121,6 +122,7 @@ function App() {
   const [logsOpen, setLogsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [tutorialOpen,setTutorialOpen]=useState(false);
   const [theme, setTheme] = useStore<"system" | "light" | "dark">("appearance", "system");
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -525,12 +527,13 @@ function App() {
           </section>
           </div>
           {(!!loggedInAs || activePage === "purchase-history" || libraryMountedFor === accountKey) && <div className="library-page" inert={updateActive} hidden={activePage !== "purchase-history"}>
-            <PurchaseHistory visible={activePage==="purchase-history"} key={accountKey} device={selectedDevice} deviceConnection={deviceConnection} primaryEmail={loggedInAs} onQueueActive={setPurchaseQueueActive} onAuthState={setStoreAuth} onNotice={pushNotice}/>
+            <PurchaseHistory onTutorial={()=>setTutorialOpen(true)} visible={activePage==="purchase-history"} key={accountKey} device={selectedDevice} deviceConnection={deviceConnection} primaryEmail={loggedInAs} onQueueActive={setPurchaseQueueActive} onAuthState={setStoreAuth} onNotice={pushNotice}/>
           </div>}
           {activePage === "installed-apps" && <div className="library-page" inert={updateActive}>
             {selectedDevice ? <InstalledApps key={selectedDevice.udid} device={selectedDevice} onBackupActive={setBackupActive}/> : <div className="panel"><p>{t("app.must_select_device")}</p><button onClick={() => setActivePage("home")}>{t("app.home")}</button></div>}
           </div>}
           <Settings
+            onTutorial={()=>{setSettingsOpen(false);setTutorialOpen(true);}}
             settingsOpen={settingsOpen}
             setSettingsOpen={setSettingsOpen}
             logsOpen={logsOpen}
@@ -556,6 +559,7 @@ function App() {
         <span className="version-pill footer-version">{t("version")} <strong>{version}</strong></span>
         <button className="footer-link" onClick={() => openWebsite("https://iosbox.ru/")}>iosbox.ru</button>
       </footer>
+      {tutorialOpen&&<LoaderTutorial close={()=>setTutorialOpen(false)}/>}
       <Modal isOpen={aboutOpen} close={() => setAboutOpen(false)}>
         <div className="about-panel">
           <img src={logo} className="about-logo" alt={t("app.logo_alt")} />
