@@ -51,6 +51,9 @@ const compatibility=(minimum?:string|null,device?:string|null):Compatibility=>{
 };
 const orderKnown=(a:number|null,b:number|null,descending=false)=>a===null?(b===null?0:1):b===null?-1:descending?b-a:a-b;
 const versionDate=(v?:StoreVersion)=>v?.releaseDate&&/^\d{4}-\d{2}-\d{2}$/.test(v.releaseDate)&&Number.isFinite(Date.parse(v.releaseDate))?Date.parse(v.releaseDate):null;
+const AUTO_METADATA_LIMIT=12;
+// Preserve catalogue order for equal keys, but never let undated entries displace dated ones.
+const versionSortOrder=(mode:SortMode,a:StoreVersion|undefined,b:StoreVersion|undefined)=>mode==="minimum"?orderKnown(osParts(a?.minimumOs),osParts(b?.minimumOs)):orderKnown(versionDate(a),versionDate(b),mode==="newest");
 function VersionFacts({version,deviceOS}:{version?:StoreVersion;deviceOS?:string}){
   const {t}=useTranslation();if(!version)return null;
   const state=compatibility(version.minimumOs,deviceOS);
@@ -120,7 +123,7 @@ export function PurchaseHistory({ device, deviceConnection, primaryEmail, onQueu
   const [scanError,setScanError]=useState("");
   const [scanGeneration,setScanGeneration]=useState(0);
   const rememberProbe=(id:string,result:ProbeResult)=>{probeRef.current={...probeRef.current,[id]:result};setProbeResults(probeRef.current);};
-  const resetProbes=()=>{attemptedMetadata.current.clear();setCatalogMetadataError("");probeRef.current={};setProbeResults({});setScanError("");setScanGeneration(n=>n+1);};
+  const resetProbes=()=>{attemptedMetadata.current.clear();setMetadataPass(0);setCatalogMetadataError("");probeRef.current={};setProbeResults({});setScanError("");setScanGeneration(n=>n+1);};
   const loadAllStop=useRef(false);
   const autoLoaded=useRef(false);
   const [loadingAll,setLoadingAll]=useState(false);
@@ -437,6 +440,7 @@ export function PurchaseHistory({ device, deviceConnection, primaryEmail, onQueu
       setScanRunning(true);
       try {
         let failures=0;
+        let metadataRemaining=Math.max(0,AUTO_METADATA_LIMIT-scanIds.filter(id=>attemptedMetadata.current.has(id)).length);
         for(const id of scanIds){
           if(cancelled)break;
           if(probeRef.current[id])continue;
@@ -445,6 +449,28 @@ export function PurchaseHistory({ device, deviceConnection, primaryEmail, onQueu
           catch {result={status:"unknown",versions:[],error:"bridge_unavailable"};}
           if(cancelled)break;
           if(stopProbe(result.error)){setScanError(result.error??"versions_failed");setScanPaused(true);break;}
+          // Read the latest version's date before publishing this scan result. The
+          // currently selected sort therefore updates as each checked result arrives.
+          const latest=result.status==="available"?result.versions.find(v=>v.latest&&!v.displayVersion):undefined;
+          if(latest&&metadataRemaining>0&&!attemptedMetadata.current.has(id)){
+            metadataRemaining--;
+            attemptedMetadata.current.add(id);
+            let metadata:StoreReply;
+            await new Promise(resolve=>window.setTimeout(resolve,1500));
+            if(cancelled){attemptedMetadata.current.delete(id);break;}
+            try{metadata=await invoke<StoreReply>("appstore_version_metadata",{id,versionId:latest.id});}
+            catch{metadata={status:"error",errorCode:"bridge_unavailable"};}
+            if(cancelled){attemptedMetadata.current.delete(id);break;}
+            if(metadata.status==="ok"&&metadata.version?.id===latest.id){
+              const version=metadata.version;
+              result={...result,versions:result.versions.map(row=>row.id===version.id?version:row)};
+            }else if(metadata.status==="signed_out"||stopProbe(metadata.errorCode??undefined)){
+              // Keep the confirmed availability, but stop further Apple calls.
+              rememberProbe(id,result);
+              const code=metadata.errorCode??"session_expired";
+              setCatalogMetadataError(code);setScanError(code);setScanPaused(scanIds.some(candidate=>!probeRef.current[candidate]));break;
+            }
+          }
           rememberProbe(id,result);
           failures=result.status==="unknown"?failures+1:0;
           if(failures>=3){setScanError(result.error??"versions_failed");setScanPaused(true);break;}
@@ -472,8 +498,9 @@ export function PurchaseHistory({ device, deviceConnection, primaryEmail, onQueu
   const matchingMetadataIds=scanIds.filter(id=>probeResults[id]?.status==="available"&&latestFor(id)&&!latestFor(id)?.displayVersion);
   // Only enrich confirmed results in the current scan, not the entire purchase library.
   useEffect(()=>{
-    if(!visible||!account||source!=="live"||!scanFinished||scanPaused||busy||checking||loadingAll||queueActive||choosing||versionApp||installChoice||catalogMetadataError)return;
-    const ids=scanIds.filter(id=>!attemptedMetadata.current.has(id)&&probeRef.current[id]?.status==="available"&&probeRef.current[id]?.versions.some(v=>v.latest&&!v.displayVersion)).slice(0,12);
+    if(!visible||!account||source!=="live"||!scanFinished||scanRunning||scanPaused||busy||checking||loadingAll||queueActive||choosing||versionApp||installChoice||catalogMetadataError)return;
+    const remaining=Math.max(0,AUTO_METADATA_LIMIT-scanIds.filter(id=>attemptedMetadata.current.has(id)).length);
+    const ids=scanIds.filter(id=>!attemptedMetadata.current.has(id)&&probeRef.current[id]?.status==="available"&&probeRef.current[id]?.versions.some(v=>v.latest&&!v.displayVersion)).slice(0,remaining);
     if(!ids.length)return;
     let cancelled=false;
     const run=scanGate.current.catch(()=>{}).then(async()=>{
@@ -481,7 +508,7 @@ export function PurchaseHistory({ device, deviceConnection, primaryEmail, onQueu
       try{
         for(const id of ids){
           if(cancelled)break;
-          const version=probeRef.current[id]?.versions.find(v=>v.latest&&!v.displayVersion);if(!version)continue;
+          const version=probeRef.current[id]?.versions.find(v=>v.latest&&!v.displayVersion);if(!version||attemptedMetadata.current.has(id))continue;
           attemptedMetadata.current.add(id);
           let reply:StoreReply;
           try{reply=await invoke<StoreReply>("appstore_version_metadata",{id,versionId:version.id});}
@@ -497,7 +524,7 @@ export function PurchaseHistory({ device, deviceConnection, primaryEmail, onQueu
     });
     scanGate.current=run;
     return()=>{cancelled=true;setCatalogMetadataRunning(false);};
-  },[visible,account,source,scanFinished,scanPaused,busy,checking,loadingAll,queueActive,choosing,versionApp,installChoice,scanIds,scanGeneration,metadataPass,catalogMetadataError]);
+  },[visible,account,source,scanFinished,scanRunning,scanPaused,busy,checking,loadingAll,queueActive,choosing,versionApp,installChoice,scanIds,scanGeneration,metadataPass,catalogMetadataError]);
   const entries=[
     ...filtered.map(app=>({kind:"purchase" as const,app,name:app.name,id:app.id})),
     ...shownReferences.map(row=>({kind:"reference" as const,row,name:row.alias,id:row.id})),
@@ -505,13 +532,14 @@ export function PurchaseHistory({ device, deviceConnection, primaryEmail, onQueu
   ].filter(e=>!favoritesOnly||!!e.id&&favoriteIds.includes(e.id)).filter(e=>!deviceOS||compatFilter==="all"||compatibility(latestFor(e.id)?.minimumOs,deviceOS)===compatFilter);
   if(sortMode!=="catalog")entries.sort((a,b)=>{
     const va=latestFor(a.id),vb=latestFor(b.id);
-    const diff=sortMode==="name"?a.name.localeCompare(b.name):sortMode==="minimum"?orderKnown(osParts(va?.minimumOs),osParts(vb?.minimumOs)):orderKnown(versionDate(va),versionDate(vb),sortMode==="newest");
-    return diff;
+    const diff=sortMode==="name"?a.name.localeCompare(b.name):versionSortOrder(sortMode,va,vb);
+    // For equal/unknown date or iOS keys, confirmed availability comes first.
+    return diff||(sortMode!=="name"?Number(isRestoreAvailable(b.id))-Number(isRestoreAvailable(a.id)):0);
   });
   let referenceShown=0;
   const visibleEntries=entries.filter(e=>e.kind!=="reference"||referenceShown++<shownReferenceCount);
   const referenceApp=(id:string,name:string,bundleId:string|null=null):PurchasedApp=>({id,name,bundleId,version:null,purchaseDate:null,kind:"iphone",referenceOnly:true,iconUrl:probeResults[id]?.iconUrl||deviceArtwork[id]||publicArtwork[id]});
-  const resumeProbe=()=>{setScanError("");setScanPaused(false);setScanGeneration(n=>n+1);};
+  const resumeProbe=()=>{setScanError("");setCatalogMetadataError("");setScanPaused(false);setScanGeneration(n=>n+1);};
   const retryUnknown=()=>{for(const id of scanIds){if(probeRef.current[id]?.status==="unknown")delete probeRef.current[id];}probeRef.current={...probeRef.current};setProbeResults(probeRef.current);resumeProbe();};
   return <section className="installed-apps purchase-history">
     <header className="installed-apps-header">
@@ -595,11 +623,11 @@ export function PurchaseHistory({ device, deviceConnection, primaryEmail, onQueu
         {source==="live"&&" · "+t("reference_catalog.result_count",{count:visibleEntries.length})}
       </p>
       {source==="live"&&apps.length<total&&<div className="catalog-history-progress" role="status"><p>{t(loadingAll?"reference_catalog.loading_all":"reference_catalog.partial",{loaded:apps.length,total})}</p><progress max={Math.max(total,1)} value={Math.min(apps.length,total)}/></div>}
-      {source==="live"&&account&&hasAccessCandidates&&<section className={"catalog-access-status"+(scanFinished?" complete":"")} aria-label={t("reference_catalog.auto_title")}>
+      {source==="live"&&account&&hasAccessCandidates&&<section className={"catalog-access-status"+(scanFinished&&!scanRunning?" complete":"")} aria-label={t("reference_catalog.auto_title")}>
         <div className="catalog-scan-heading">
           <div className="catalog-scan-identity">
-            <span className="catalog-scan-icon">{scanFinished?<FiCheckCircle aria-hidden="true"/>:scanRunning?<FiRefreshCw className="catalog-spin" aria-hidden="true"/>:<FiSearch aria-hidden="true"/>}</span>
-            <div className="catalog-scan-copy"><strong>{t("reference_catalog.auto_title")}</strong><span>{t(scanFinished?"reference_catalog.scan_complete":scanPaused?"reference_catalog.scan_paused":scanRunning?"reference_catalog.scan_running":scanIds.length?"reference_catalog.scan_waiting":"reference_catalog.select_collection")}</span></div>
+            <span className="catalog-scan-icon">{scanFinished&&!scanRunning?<FiCheckCircle aria-hidden="true"/>:scanRunning?<FiRefreshCw className="catalog-spin" aria-hidden="true"/>:<FiSearch aria-hidden="true"/>}</span>
+            <div className="catalog-scan-copy"><strong>{t("reference_catalog.auto_title")}</strong><span>{t(scanFinished&&!scanRunning?"reference_catalog.scan_complete":scanPaused?"reference_catalog.scan_paused":scanRunning?"reference_catalog.scan_running":scanIds.length?"reference_catalog.scan_waiting":"reference_catalog.select_collection")}</span></div>
           </div>
           <div className="catalog-scan-actions">
             <span className={"catalog-scan-found"+(availableCount>0?" has-available":"")}><FiCheckCircle aria-hidden="true"/>{t("reference_catalog.found_count",{count:availableCount})}</span>
@@ -613,7 +641,7 @@ export function PurchaseHistory({ device, deviceConnection, primaryEmail, onQueu
       </section>}
       {catalogMetadataRunning&&<p role="status">{t("reference_catalog.metadata_checking")}</p>}
       {catalogMetadataError&&<p role="status">{t("reference_catalog.metadata_stopped")} ({catalogMetadataError})</p>}
-      {!catalogMetadataRunning&&scanFinished&&matchingMetadataIds.length>0&&<div className="catalog-controls"><button type="button" disabled={busy||queueActive||scanPaused} onClick={()=>{for(const id of matchingMetadataIds)attemptedMetadata.current.delete(id);setCatalogMetadataError("");setMetadataPass(n=>n+1);}}>{t("reference_catalog.metadata_more")}</button></div>}
+      {!catalogMetadataRunning&&scanFinished&&matchingMetadataIds.length>0&&<div className="catalog-controls"><button type="button" disabled={busy||queueActive||scanPaused} onClick={()=>{for(const id of scanIds)attemptedMetadata.current.delete(id);setCatalogMetadataError("");setMetadataPass(n=>n+1);}}>{t("reference_catalog.metadata_more")}</button></div>}
       {visibleEntries.length===0&&!scanRunning&&<p>{t(availableOnly&&hasAccessCandidates&&!scanFinished?"reference_catalog.waiting_results":source==="live"&&apps.length<total?"reference_catalog.search_incomplete":"installed_apps.empty")}</p>}
       <ul className="store-app-grid" aria-label={t("purchase_history.title")}>
         {visibleEntries.map(entry=>{if(entry.kind==="purchase"){const app=entry.app;return <li key={appKey(app)} className={"store-app-card"+(isRestoreAvailable(app.id)?" restore-available":"")}>
