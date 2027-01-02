@@ -589,7 +589,12 @@
     "metadata_stopped": "Metadata check stopped. Try again later.",
     "metadata_more": "Check more dates and iOS requirements",
     "compat_notice": "Minimum iOS comes from the chosen IPA. Unknown does not mean incompatible. * File date is approximate, not a publication date. Installation also depends on license and other requirements.",
-    "choose_compatible": "Select newest checked compatible version"
+    "choose_compatible": "Select newest checked compatible version",
+    "favorites": "Favorites",
+    "favorite_add": "Add to favorites",
+    "favorite_remove": "Remove from favorites",
+    "queue_pause": "Pause after current",
+    "queue_resume": "Resume downloads"
   },
   "notifications": {
     "title": "Notifications",

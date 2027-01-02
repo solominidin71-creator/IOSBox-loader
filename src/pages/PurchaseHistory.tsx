@@ -2,8 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ask, open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { FiBookOpen, FiUpload, FiSearch, FiRefreshCw, FiDownload, FiSmartphone, FiGlobe, FiLayers, FiCheckCircle, FiFilter, FiPause, FiPlay, FiTablet, FiAlertCircle } from "react-icons/fi";
+import { FiBookOpen, FiUpload, FiSearch, FiRefreshCw, FiDownload, FiSmartphone, FiGlobe, FiLayers, FiCheckCircle, FiFilter, FiPause, FiPlay, FiTablet, FiAlertCircle, FiStar } from "react-icons/fi";
 import { useTranslation } from "react-i18next";
+import { useStore } from "../StoreContext";
 import type { DeviceInfo } from "../Device";
 import { deviceModelName } from "../deviceModels";
 import "./InstalledApps.css";
@@ -83,6 +84,12 @@ export function PurchaseHistory({ device, deviceConnection, primaryEmail, onQueu
   const [account, setAccount] = useState<string | null>(null);
   const [country, setCountry] = useState("");
   const [queue, setQueue] = useState<DownloadJob[]>([]);
+  const [queuePaused,setQueuePaused]=useState(false);
+  const [favorites,setFavorites]=useStore<string[]>("catalogFavoriteAppIds",[]);
+  const [favoritesOnly,setFavoritesOnly]=useState(false);
+  const favoriteIds=Array.isArray(favorites)?favorites:[];
+  const toggleFavorite=(id?:string|null)=>{if(!id||!/^\d+$/.test(id))return;setFavorites(favoriteIds.includes(id)?favoriteIds.filter(v=>v!==id):[...favoriteIds,id]);};
+  const favoriteButton=(id?:string|null)=>id&&/^\d+$/.test(id)?<button type="button" className={"catalog-favorite"+(favoriteIds.includes(id)?" selected":"")} aria-pressed={favoriteIds.includes(id)} title={t(favoriteIds.includes(id)?"reference_catalog.favorite_remove":"reference_catalog.favorite_add")} aria-label={t(favoriteIds.includes(id)?"reference_catalog.favorite_remove":"reference_catalog.favorite_add")} onClick={()=>toggleFavorite(id)}><FiStar aria-hidden="true"/></button>:null;
   const [choosing, setChoosing] = useState(false);
   const [versionApp,setVersionApp]=useState<PurchasedApp|null>(null);
   const [genre,setGenre]=useState("");
@@ -246,7 +253,7 @@ export function PurchaseHistory({ device, deviceConnection, primaryEmail, onQueu
   useEffect(() => { onQueueActive(queueActive || choosing || !!versionApp || loadingAll); }, [queueActive, choosing, versionApp, loadingAll, onQueueActive]);
   useEffect(()=>()=>{loadAllStop.current=true;},[]);
   useEffect(() => {
-    if (running.current) return;
+    if (running.current||queuePaused) return;
     const job = queue.find(item => item.status === "queued");
     if (!job) return;
     running.current = true;
@@ -262,7 +269,7 @@ export function PurchaseHistory({ device, deviceConnection, primaryEmail, onQueu
       setQueue(previous => previous.map<DownloadJob>(item => item.path === job.path && item.status === "running" ?
         {...item,status:"failed",error:"bridge_unavailable"} : item));
     });
-  }, [queue,onNotice,t]);
+  }, [queue,queuePaused,onNotice,t]);
 
   const enqueue = async (app: PurchasedApp, selected?:StoreVersion) => {
     if (!app.id || !account || source !== "live" || !mobileApp(app) || (selected && !selected.displayVersion)) return;
@@ -311,7 +318,7 @@ export function PurchaseHistory({ device, deviceConnection, primaryEmail, onQueu
       resetProbes();setScanPaused(false);setScanAll(false);
       setAccount(null);
       setCountry("");
-      setQueue([]);
+      setQueue([]);setQueuePaused(false);
       setVersionApp(null);setGenre("");checkedDevice.current="";
       setApps(null);
       setPage(0);
@@ -495,7 +502,7 @@ export function PurchaseHistory({ device, deviceConnection, primaryEmail, onQueu
     ...filtered.map(app=>({kind:"purchase" as const,app,name:app.name,id:app.id})),
     ...shownReferences.map(row=>({kind:"reference" as const,row,name:row.alias,id:row.id})),
     ...shownLocalCandidates.map(local=>({kind:"device" as const,local,name:local.name,id:local.storeId}))
-  ].filter(e=>!deviceOS||compatFilter==="all"||compatibility(latestFor(e.id)?.minimumOs,deviceOS)===compatFilter);
+  ].filter(e=>!favoritesOnly||!!e.id&&favoriteIds.includes(e.id)).filter(e=>!deviceOS||compatFilter==="all"||compatibility(latestFor(e.id)?.minimumOs,deviceOS)===compatFilter);
   if(sortMode!=="catalog")entries.sort((a,b)=>{
     const va=latestFor(a.id),vb=latestFor(b.id);
     const diff=sortMode==="name"?a.name.localeCompare(b.name):sortMode==="minimum"?orderKnown(osParts(va?.minimumOs),osParts(vb?.minimumOs)):orderKnown(versionDate(va),versionDate(vb),sortMode==="newest");
@@ -548,7 +555,7 @@ export function PurchaseHistory({ device, deviceConnection, primaryEmail, onQueu
       <button disabled={queueActive || busy} onClick={() => openUrl("https://account.apple.com/").catch(() => setError(t("app.open_link_failed")))}>{t("purchase_history.change_country")}</button>
     </div>}
     {queue.length > 0 && <section className="store-downloads" aria-label={t("purchase_history.download_queue")}>
-      <div className="store-download-title"><strong>{t("purchase_history.download_queue")}</strong><button disabled={queueActive} onClick={() => setQueue([])}>{t("purchase_history.clear_queue")}</button></div>
+      <div className="store-download-title"><strong>{t("purchase_history.download_queue")}</strong><div className="catalog-header-actions">{queueActive&&<button type="button" aria-pressed={queuePaused} onClick={()=>setQueuePaused(v=>!v)}>{queuePaused?<FiPlay aria-hidden="true"/>:<FiPause aria-hidden="true"/>}{t(queuePaused?"reference_catalog.queue_resume":"reference_catalog.queue_pause")}</button>}<button disabled={queueActive} onClick={() => {setQueue([]);setQueuePaused(false);}}>{t("purchase_history.clear_queue")}</button></div></div>
       {queue.map((job,index) => <div className="store-download-row" key={job.path+index}>
         <span className="store-job-name">{job.name}</span><span className={"store-job-state store-job-"+job.status}>{t("purchase_history.job_"+job.status)}{job.error ? " · "+job.error : ""}{job.minimumOs ? " · iOS "+job.minimumOs+"+" : ""}</span>
         {job.status === "queued" && <button onClick={() => setQueue(previous => previous.filter(item => item !== job))}>{t("common.cancel")}</button>}
@@ -579,6 +586,7 @@ export function PurchaseHistory({ device, deviceConnection, primaryEmail, onQueu
         {source==="live"&&account&&hasAccessCandidates&&<button type="button" className={"catalog-availability-filter"+(availableCount>0?" has-available":"")+(availableOnly?" selected":"")} aria-pressed={availableOnly} onClick={()=>setAvailableOnly(v=>!v)}><FiFilter aria-hidden="true"/><span>{t("reference_catalog.available_only")}</span><span className="catalog-filter-count">{availableCount}</span>{availableOnly&&<FiCheckCircle aria-hidden="true"/>}</button>}
       </div>{source==="live"&&hasMore&&!loadingAll&&<button disabled={busy||queueActive} onClick={()=>{autoLoaded.current=true;void loadAll();}}>{t("versions.load_all")}</button>}{loadingAll&&<button onClick={()=>{loadAllStop.current=true;}}>{t("common.cancel")}</button>}</div>
       <div className="catalog-sort-toolbar">
+        <button type="button" className={"catalog-favorites-filter"+(favoritesOnly?" selected":"")} aria-pressed={favoritesOnly} onClick={()=>setFavoritesOnly(v=>!v)}><FiStar aria-hidden="true"/> {t("reference_catalog.favorites")} · {favoriteIds.length}</button>
         <label className="catalog-genre-control"><span>{t("reference_catalog.sort")}</span><select value={sortMode} onChange={e=>setSortMode(e.target.value as SortMode)}>{(["newest","catalog","name","minimum","oldest"] as const).map(mode=><option key={mode} value={mode}>{t("reference_catalog.sort_"+mode)}</option>)}</select></label>
         {deviceOS&&<div className="catalog-compat-filters" role="group" aria-label={t("reference_catalog.compatibility")}>{(["all","compatible","incompatible","unknown"] as const).map(mode=><button type="button" className={mode+" "+(compatFilter===mode?"selected":"")} aria-pressed={compatFilter===mode} key={mode} onClick={()=>setCompatFilter(mode)}>{t(mode==="all"?"reference_catalog.all":"reference_catalog.compat_"+mode,{os:deviceOS})}</button>)}</div>}
       </div>
@@ -618,7 +626,7 @@ export function PurchaseHistory({ device, deviceConnection, primaryEmail, onQueu
             {referenceById.has(app.id??"")&&<span>{t("reference_catalog.alias",{name:referenceById.get(app.id??"")?.alias})}</span>}
             {app.artist && <span>{app.artist}</span>}
             {latestFor(app.id)?.displayVersion?<VersionFacts version={latestFor(app.id)} deviceOS={deviceOS}/>:app.version&&<span>{t("version")} {app.version}</span>}
-          </div></div>
+          </div>{favoriteButton(app.id)}</div>
           <div className="store-card-meta">
             {app.kind && <span>{app.kind}</span>}
             {app.purchaseDate && <span>{app.purchaseDate.slice(0, 10)}</span>}
@@ -640,7 +648,7 @@ export function PurchaseHistory({ device, deviceConnection, primaryEmail, onQueu
               {isRestoreAvailable(row.id)?<RestoreAvailabilityBadge/>:<span>{t(result?.status==="denied"?"reference_catalog.denied":result?.status==="unknown"?"reference_catalog.unknown":"reference_catalog.pending")}</span>}
               {result?.status==="available"&&<><VersionFacts version={latest} deviceOS={deviceOS}/><span>{t("versions.choose")}: {result.versions.length}</span></>}
               {local&&<span>{t("reference_catalog.on_device")}: {local.name}</span>}
-            </div></div>
+            </div>{favoriteButton(row.id)}</div>
             <details className="store-card-details"><summary>{t("common.more_details")}</summary><span>App Store ID: {row.id}</span></details>
             <div className="store-row-actions"><button disabled={!account||source!=="live"||busy||queueActive||choosing} onClick={()=>showReference(row.id,row.alias,local?.bundleId??null)}><FiLayers aria-hidden="true"/>{t("versions.choose")}</button>
               {result?.status==="available"&&<button disabled={busy||queueActive||choosing} onClick={()=>void enqueue(app)}><FiDownload aria-hidden="true"/>{t("versions.download_latest")}</button>}
@@ -654,7 +662,7 @@ export function PurchaseHistory({ device, deviceConnection, primaryEmail, onQueu
             <div className="store-card-main"><AppIcon key={app.iconUrl??""} app={app}/><div className="installed-app-info"><strong>{local.name}</strong><span>{t("reference_catalog.on_device")}</span>
               {local.version&&<span>{t("version")} {local.version}</span>}{latestFor(local.storeId)&&<VersionFacts version={latestFor(local.storeId)} deviceOS={deviceOS}/>}
               {isRestoreAvailable(local.storeId)?<RestoreAvailabilityBadge/>:<span>{t(!local.storeId?"reference_catalog.no_store_id":result?.status==="denied"?"reference_catalog.denied":result?.status==="unknown"?"reference_catalog.unknown":"reference_catalog.pending")}</span>}
-            </div></div>
+            </div>{favoriteButton(local.storeId)}</div>
             <details className="store-card-details"><summary>{t("common.more_details")}</summary><span className="installed-app-bundle">{[local.bundleId,local.storeId?"App Store ID: "+local.storeId:null].filter(Boolean).join(" · ")}</span></details>
             {local.storeId&&<div className="store-row-actions"><button disabled={!account||source!=="live"||busy||queueActive||choosing} onClick={()=>showReference(local.storeId!,local.name,local.bundleId)}><FiLayers aria-hidden="true"/>{t("versions.choose")}</button>
               {result?.status==="available"&&<button disabled={busy||queueActive||choosing} onClick={()=>void enqueue(app)}><FiDownload aria-hidden="true"/>{t("versions.download_latest")}</button>}
