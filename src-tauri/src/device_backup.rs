@@ -5,6 +5,8 @@ use idevice::{IdeviceService, IdeviceError, lockdown::LockdownClient,
     installation_proxy::InstallationProxyClient,
     services::mobilebackup2::{BackupDelegate, BackupProgress, DirEntryInfo, FsBackupDelegate, MobileBackup2Client}};
 use serde::{Deserialize, Serialize};
+use futures::FutureExt;
+use std::panic::AssertUnwindSafe;
 use tauri::{AppHandle, Manager, State};
 use tokio_util::sync::CancellationToken;
 use crate::{device::{DeviceInfoMutex, get_provider}, error::AppError};
@@ -146,13 +148,14 @@ async fn encryption_state(lockdown:&mut LockdownClient)->Option<bool>{
 #[tauri::command]
 pub async fn device_backup_encryption(device_state:State<'_,DeviceInfoMutex>,expected_udid:String)->Result<Option<bool>,AppError>{
     let device=selected_usb(&device_state,&expected_udid)?;
-    tokio::time::timeout(Duration::from_secs(20),async{
+    let result=AssertUnwindSafe(tokio::time::timeout(Duration::from_secs(20),async{
         let provider=get_provider(&device).await.map_err(|_|err("backup_connect_usb"))?;
         let (mut lockdown,_,_)=backup_session(&provider).await?;
         let result=encryption_state(&mut lockdown).await;
         let _=lockdown.stop_session().await;
         Ok(result)
-    }).await.map_err(|_|err("backup_pairing"))?
+    })).catch_unwind().await.map_err(|_|err("backup_internal"))?;
+    result.map_err(|_|err("backup_pairing"))?
 }
 
 // Generate the standard host-side display metadata before asking the iPhone to back up.
@@ -198,7 +201,7 @@ async fn write_info(lockdown:&mut LockdownClient,provider:&dyn IdeviceProvider,b
 pub async fn start_device_backup(app:AppHandle,device_state:State<'_,DeviceInfoMutex>,state:State<'_,BackupState>,expected_udid:String,allow_unencrypted:bool)->Result<BackupRecord,AppError> {
     let device=selected_usb(&device_state,&expected_udid)?;
     let token=state.begin()?;
-    let result=async {
+    let result=AssertUnwindSafe(async {
         let parent=storage(&app)?;
         tokio::fs::create_dir_all(&parent).await.map_err(|_|err("backup_storage"))?;
         if !regular_path(&parent){return Err(err("backup_storage"));}
@@ -224,7 +227,7 @@ pub async fn start_device_backup(app:AppHandle,device_state:State<'_,DeviceInfoM
             let mut notify=NotificationProxyClient::connect(&provider).await.map_err(|_|err("backup_sync_lock"))?;
             state.phase("waiting");
             notify.post_notification("com.apple.itunes-mobdev.syncWillStart").await.map_err(|_|err("backup_sync_lock"))?;
-            let lock_result=async{
+            let lock_result=AssertUnwindSafe(async{
                 let mut file=afc.open("/com.apple.itunes.lock_sync",AfcFopenMode::Rw).await.map_err(|_|err("backup_sync_lock"))?;
                 notify.post_notification("com.apple.itunes-mobdev.syncLockRequest").await.map_err(|_|err("backup_sync_lock"))?;
                 let mut locked=false;
@@ -263,17 +266,17 @@ pub async fn start_device_backup(app:AppHandle,device_state:State<'_,DeviceInfoM
                 };
                 let outcome=tokio::select!{
                     _=token.cancelled()=>Err(err("backup_cancelled")),
-                    value=tokio::time::timeout(Duration::from_secs(24*60*60),operation)=>value.unwrap_or_else(|_|Err(err("backup_failed"))),
+                    value=AssertUnwindSafe(tokio::time::timeout(Duration::from_secs(24*60*60),operation)).catch_unwind()=>match value{Ok(Ok(result))=>result,Ok(Err(_))=>Err(err("backup_failed")),Err(_)=>Err(err("backup_internal"))},
                 };
                 let _=tokio::time::timeout(Duration::from_secs(3),client.disconnect()).await;
                 let _=tokio::time::timeout(Duration::from_secs(3),file.lock(AfcLockOp::Unlock)).await;
                 let _=tokio::time::timeout(Duration::from_secs(3),file.close()).await;
                 outcome
-            }.await;
+            }).catch_unwind().await.unwrap_or_else(|_|Err(err("backup_internal")));
             let _=tokio::time::timeout(Duration::from_secs(3),notify.post_notification("com.apple.itunes-mobdev.syncDidFinish")).await;
             lock_result
         };
-        let outcome=attempt.await;
+        let outcome=AssertUnwindSafe(attempt).catch_unwind().await.unwrap_or_else(|_|Err(err("backup_internal")));
         match outcome{
             Ok(record)=>{
                 let data=serde_json::to_vec_pretty(&record).map_err(|_|err("backup_storage"))?;
@@ -285,7 +288,7 @@ pub async fn start_device_backup(app:AppHandle,device_state:State<'_,DeviceInfoM
             }
             Err(e)=>{let _=tokio::fs::remove_dir_all(&partial).await;Err(e)}
         }
-    }.await;
+    }).catch_unwind().await.unwrap_or_else(|_|Err(err("backup_internal")));
     state.finish();
     result
 }
