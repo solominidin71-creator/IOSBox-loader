@@ -205,3 +205,15 @@
 .version-rows label{flex-wrap:wrap}.version-rows label .catalog-compat-state{font-size:.75rem}
 
 .catalog-favorite{margin-left:auto;align-self:flex-start;flex:none;padding:6px;min-width:30px}.catalog-favorite.selected,.catalog-favorites-filter.selected{color:#c9902f;border-color:#c9902f}.catalog-favorite.selected svg{fill:currentColor}
+
+/* Compact catalogue controls: a label plus select is one wrap unit. */
+.purchase-history .catalog-sort-toolbar{gap:6px 10px;margin:6px 0 8px;align-items:center}
+.purchase-history .catalog-sort-toolbar .catalog-genre-control{display:inline-flex;align-items:center;gap:8px;flex:0 1 auto;min-width:0;font-size:.81rem;font-weight:600;color:var(--muted)}
+.purchase-history .catalog-sort-toolbar .catalog-genre-control span{white-space:nowrap;flex:none}
+.purchase-history .catalog-sort-toolbar .catalog-genre-control select{box-sizing:border-box;height:34px;min-height:34px;min-width:0;width:10.4rem;max-width:48vw;padding:4px 8px;font-size:.81rem;font-weight:600;border-radius:8px;color:var(--ink)}
+.purchase-history .catalog-sort-toolbar button{min-height:34px;height:auto;padding:5px 9px;border-radius:8px;font-size:.81rem;line-height:1.2;white-space:nowrap}
+.purchase-history .catalog-favorites-filter{display:inline-flex;align-items:center;gap:5px;flex:none}
+.purchase-history .catalog-compat-filters{gap:6px;min-width:0;flex:0 1 auto;flex-wrap:wrap}
+.purchase-history .catalog-compat-filters .selected{outline:none;border-color:var(--blue)}
+.purchase-history .catalog-compat-filters .selected.compatible{border-color:var(--restore-outline)}
+@media(max-width:750px){.purchase-history .catalog-compat-filters{flex-basis:100%}}
