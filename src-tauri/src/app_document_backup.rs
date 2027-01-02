@@ -25,7 +25,7 @@ async fn load_record(folder:&Path)->Result<AppDocumentBackup,AppError>{
     if !regular_path(&path)||!tokio::fs::metadata(&path).await.is_ok_and(|m|m.is_file()&&m.len()<8192){return Err(err("docs_invalid"));}
     let data=tokio::fs::read(path).await.map_err(|_|err("docs_invalid"))?;
     let record:AppDocumentBackup=serde_json::from_slice(&data).map_err(|_|err("docs_invalid"))?;
-    if !valid_id(&record.id)||folder.file_name().and_then(|v|v.to_str())!=Some(record.id.as_str())||!valid_bundle(&record.bundle_id)||record.bytes>MAX_BYTES||record.files>MAX_ENTRIES{return Err(err("docs_invalid"));}
+    if !valid_id(&record.id)||folder.file_name().and_then(|v|v.to_str())!=Some(record.id.as_str())||!valid_bundle(&record.bundle_id)||record.bytes>MAX_BYTES||record.files==0||record.files>MAX_ENTRIES{return Err(err("docs_invalid"));}
     Ok(record)
 }
 #[tauri::command]
@@ -57,8 +57,9 @@ pub async fn create_app_document_backup(app:AppHandle,device_state:State<'_,Devi
         let operation=async{
             let report=export_documents_impl(&device_state,expected_udid,bundle_id.clone(),partial.to_string_lossy().into_owned(),Some(&state)).await.map_err(|e|{
                 let code=e.to_string();
-                if code.contains("does not expose")||code.contains("unavailable")||code.contains("does not permit"){err("docs_unavailable")}else{err("docs_failed")}
+                if code.contains("does not expose")||code.contains("does not permit"){err("docs_unavailable")}else if code.contains("unavailable"){err("docs_connection")}else{err("docs_failed")}
             })?;
+            if report.files==0{return Err(err("docs_empty"));}
             let exported=PathBuf::from(report.folder);
             if exported.parent()!=Some(partial.as_path())||!regular_path(&exported){return Err(err("docs_invalid"));}
             let documents=exported.join("Documents");
@@ -191,5 +192,15 @@ pub async fn restore_app_documents(app:AppHandle,device_state:State<'_,DeviceInf
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[tokio::test]
+    async fn rejects_empty_document_backup(){
+        let folder=std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        tokio::fs::create_dir(&folder).await.unwrap();
+        let record=AppDocumentBackup{id:folder.file_name().unwrap().to_string_lossy().into_owned(),bundle_id:"com.example.app".into(),created:"2027-01-02T00:00:00Z".into(),files:0,bytes:0};
+        tokio::fs::write(folder.join("copy.json"),serde_json::to_vec(&record).unwrap()).await.unwrap();
+        let result=load_record(&folder).await;
+        let _=tokio::fs::remove_dir_all(&folder).await;
+        assert!(result.is_err());
+    }
     #[test]fn validates_ids(){assert!(valid_bundle("com.example.app"));assert!(!valid_bundle("../secret"));assert!(!valid_id("../copy"));}
 }
