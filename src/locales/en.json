@@ -332,7 +332,7 @@
     "offloaded": "Offloaded",
     "installed": "Installed",
     "status_unknown": "Status unknown",
-    "backup_eligible": "Backup eligible",
+    "backup_eligible": "Eligible for device backup",
     "backup_unavailable": "Not backup eligible",
     "backup_unknown": "Backup eligibility unknown",
     "read_only": "This list reads app metadata only. Backup eligibility is reported by the device and does not guarantee that data can be restored. No app files are changed.",
@@ -434,7 +434,8 @@
     "phase_transferring": "Backing up iPhone…",
     "phase_checking": "Verifying backup…",
     "phase_documents": "Saving documents…",
-    "phase_restoring": "Restoring documents…"
+    "phase_restoring": "Restoring documents…",
+    "internal": "Internal backup error (backup_internal). Operation stopped. Save the Loader log for diagnosis."
   },
   "versions": {
     "catalog": "Purchase catalog",
@@ -486,7 +487,7 @@
   "documents": {
     "storage": "Document storage unavailable.",
     "invalid": "Invalid or damaged backup.",
-    "unavailable": "iOS did not allow access to this app's documents.",
+    "unavailable": "iOS or the app did not grant document access. This does not rule out a device backup.",
     "failed": "Could not save documents.",
     "restore_failed": "Restore interrupted. Some files may have been added.",
     "restore_cancelled": "Restore cancelled. Previously added files remain.",
@@ -503,7 +504,14 @@
     "empty": "No saved documents yet.",
     "file_count": "Files: {{count}}",
     "restore": "Restore",
-    "save": "Save documents"
+    "save": "Save documents",
+    "empty_export": "No accessible files. No empty copy was created.",
+    "connection": "Unable to connect to the iPhone document service. Check the connection and trust.",
+    "app_result": "{{app}}: {{message}}",
+    "status_available": "Documents accessible",
+    "status_empty": "No accessible documents",
+    "status_unavailable": "Document access not granted",
+    "empty_files": "No accessible files. No empty copy was created."
   },
   "reference_catalog": {
     "result_count": "Results: {{count}}",
