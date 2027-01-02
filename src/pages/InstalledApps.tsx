@@ -37,10 +37,11 @@ export function InstalledApps({ device, onBackupActive }: { device: DeviceInfo; 
   const [backups,setBackups]=useState<DeviceBackup[]>([]);
   const [backupMessage,setBackupMessage]=useState("");
   const [documentCopies,setDocumentCopies]=useState<DocumentCopy[]>([]);
+  const [documentAccess,setDocumentAccess]=useState<Record<string,"unavailable"|"empty"|"available">>({});
   const [docMode,setDocMode]=useState<"save"|"restore">("save");
-  const refreshDocuments=()=>invoke<DocumentCopy[]>("list_app_document_backups").then(setDocumentCopies).catch(()=>setExportMessage({ok:false,text:t("documents.storage")}));
+  const refreshDocuments=()=>invoke<DocumentCopy[]>("list_app_document_backups").then(rows=>setDocumentCopies(rows.filter(copy=>copy.files>0))).catch(()=>setExportMessage({ok:false,text:t("documents.storage")}));
   const refreshBackups=()=>invoke<DeviceBackup[]>("list_device_backups").then(setBackups).catch(()=>setBackupMessage(t("backup.storage")));
-  useEffect(()=>{void refreshBackups();void refreshDocuments();},[]);
+  useEffect(()=>{void refreshBackups();void refreshDocuments();setDocumentAccess({});},[device.udid,refresh]);
   useEffect(()=>{
     if(!backupRunning&&!exporting)return;
     let active=true;
@@ -50,8 +51,8 @@ export function InstalledApps({ device, onBackupActive }: { device: DeviceInfo; 
     return ()=>{active=false;window.clearInterval(timer);};
   },[backupRunning,exporting]);
   const backupError=(error:unknown)=>{
-    const code=typeof error==="object"&&error!==null&&"message" in error?String(error.message):"";
-    const known=["encryption_required","encryption_unknown","connect_usb","cancelled","storage","busy","incomplete","failed","device_changed","pairing","service","protocol","sync_lock","metadata"];
+    const code=typeof error==="object"&&error!==null&&"message" in error?String(error.message):typeof error==="string"?error:"";
+    const known=["encryption_required","encryption_unknown","connect_usb","cancelled","storage","busy","incomplete","failed","device_changed","pairing","service","protocol","sync_lock","metadata","internal"];
     const key=known.find(k=>code==="backup_"+k);
     return t("backup."+(key??"failed"));
   };
@@ -118,10 +119,10 @@ export function InstalledApps({ device, onBackupActive }: { device: DeviceInfo; 
 
   const documentError=(error:unknown)=>{
     const code=typeof error==="object"&&error!==null&&"message" in error?String(error.message):"";
-    const known=["storage","invalid","unavailable","failed","restore_failed","restore_cancelled","restore_conflict","restore_link_unsupported"];
+    const known=["storage","invalid","unavailable","empty","connection","failed","restore_failed","restore_cancelled","restore_conflict","restore_link_unsupported"];
     if(code==="backup_cancelled")return t("backup.cancelled");
     const key=known.find(k=>code==="docs_"+k);
-    return key?t("documents."+key):backupError(error);
+    return key?t(key==="empty"?"documents.empty_export":"documents."+key):backupError(error);
   };
   const saveDocuments = async (app: InstalledApp) => {
     if (backupRunning || exporting || app.offloaded === true || app.backupEligible === false) return;
@@ -130,13 +131,15 @@ export function InstalledApps({ device, onBackupActive }: { device: DeviceInfo; 
     setBackupProgress({percent:null,bytes:0,phase:"documents"});
     try {
       const report=await invoke<DocumentCopy>("create_app_document_backup",{expectedUdid:device.udid,bundleId:app.bundleId});
+      if(report.files===0){setDocumentAccess(old=>({...old,[app.bundleId]:"empty"}));setExportMessage({ok:false,text:t("documents.empty_export")});return;}
+      setDocumentAccess(old=>({...old,[app.bundleId]:"available"}));
       setExportMessage({ok:true,text:t("documents.saved",{files:report.files,app:app.name})});
       await refreshDocuments();
-    } catch(error) {setExportMessage({ok:false,text:documentError(error)});}
+    } catch(error) {const code=typeof error==="object"&&error!==null&&"message" in error?String(error.message):typeof error==="string"?error:"";if(code==="docs_unavailable"||code==="docs_empty")setDocumentAccess(old=>({...old,[app.bundleId]:code==="docs_empty"?"empty":"unavailable"}));setExportMessage({ok:false,text:t("documents.app_result",{app:app.name,message:code==="docs_empty"?t("documents.empty_export"):documentError(error)})});}
     finally {setExporting(null);setBackupCancelling(false);onBackupActive(false);}
   };
   const restoreDocuments = async (copy: DocumentCopy, app:InstalledApp) => {
-    if(backupRunning||exporting||app.offloaded===true)return;
+    if(backupRunning||exporting||app.offloaded===true||copy.files===0)return;
     if(!await ask(t("documents.confirm_restore",{app:app.name,date:new Date(copy.created).toLocaleString()})))return;
     setDocMode("restore");setExporting(app.bundleId);onBackupActive(true);setExportMessage(null);setBackupCancelling(false);
     setBackupProgress({percent:null,bytes:0,phase:"restoring"});
@@ -216,6 +219,7 @@ export function InstalledApps({ device, onBackupActive }: { device: DeviceInfo; 
               {t(app.offloaded === true ? "installed_apps.offloaded" : app.offloaded === false ? "installed_apps.installed" : "installed_apps.status_unknown")}
             </span>
             <span>{t(app.backupEligible === true ? "installed_apps.backup_eligible" : app.backupEligible === false ? "installed_apps.backup_unavailable" : "installed_apps.backup_unknown")}</span>
+            {documentAccess[app.bundleId]&&<span className={"document-access "+documentAccess[app.bundleId]}>{t("documents.status_"+documentAccess[app.bundleId])}</span>}
           </div>
           <details className="store-card-details"><summary>{t("common.more_details")}</summary><span className="installed-app-bundle">{app.bundleId}</span></details>
           <div className="store-row-actions"><button title={t("installed_apps.export_notice")} disabled={backupRunning || !!exporting || app.offloaded === true || app.backupEligible === false} onClick={()=>saveDocuments(app)}><FiSave aria-hidden="true"/>{t("documents.save")}</button><button disabled={backupRunning||!!exporting||app.offloaded===true||!documentCopies.some(c=>c.bundleId===app.bundleId)} onClick={()=>{const copy=documentCopies.find(c=>c.bundleId===app.bundleId);if(copy)void restoreDocuments(copy,app);}}><FiRotateCcw aria-hidden="true"/>{t("documents.restore")}</button></div>
